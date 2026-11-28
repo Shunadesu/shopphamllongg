@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import DepositRequest from '../models/DepositRequest.js';
 import User from '../models/User.js';
 import { calculateSpinsAwarded } from './spinLogic.js';
+import { recordDepositApproved } from '../services/dailyStats.js';
 
 /**
  * Auto-approve một DepositRequest pending, cộng số dư + spins cho user.
@@ -47,6 +48,11 @@ export async function autoApproveDeposit({ deposit, source, note }) {
     await user.save({ session });
 
     await session.commitTransaction();
+
+    // === Thống kê: ghi nhận 1 lượt nạp + tổng tiền nạp ===
+    recordDepositApproved(deposit).catch((err) =>
+      console.error('dailyStats recordDepositApproved error:', err.message)
+    );
 
     console.log(
       `[autoApproveDeposit] ${deposit._id} via ${source} | ` +

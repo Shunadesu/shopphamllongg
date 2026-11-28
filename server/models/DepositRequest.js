@@ -80,6 +80,22 @@ const depositRequestSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Lệnh nạp này có đang được tính vào DailyStat hay không.
+  //
+  // `statsCount` là COUNTER (0 = chưa tính, 1 = đang tính) — dùng counter
+  // thay vì boolean thuần để hỗ trợ vòng đời ghi/hoàn tác nhiều lần mà
+  // không mất trạng thái.
+  // `statsRecorded` là cờ boolean cũ, giữ lại cho tương thích dữ liệu cũ và
+  // luôn được đồng bộ với `statsCount`.
+  statsCount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  statsRecorded: {
+    type: Boolean,
+    default: false
+  },
   emailProcessedAt: {
     type: Date,
     default: null

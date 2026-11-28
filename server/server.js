@@ -22,6 +22,7 @@ import accountRoutes from './routes/accounts.js';
 import orderRoutes from './routes/orders.js';
 import depositRoutes from './routes/deposits.js';
 import adminRoutes from './routes/admin.js';
+import adminStatsRoutes from './routes/adminStats.js';
 import adminAccessLog from './middleware/adminAccessLog.js';
 import settingsRoutes from './routes/settings.js';
 import uploadRoutes from './routes/upload.js';
@@ -32,8 +33,10 @@ import spinRoutes from './routes/spin.js';
 import promotionRoutes from './routes/promotions.js';
 import adminSpinRoutes from './routes/adminSpin.js';
 import sepayWebhook from './routes/sepayWebhook.js';
+import analyticsRoutes from './routes/analytics.js';
 import { initTelegramBot } from './services/telegramBot.js';
 import { startDepositCleanup } from './services/depositCleanup.js';
+import { startDailyReport } from './services/dailyReport.js';
 
 const app = express();
 
@@ -76,6 +79,9 @@ mongoose.connect(process.env.MONGODB_URI)
 
     // Start cleanup job — tự động reject deposit pending quá 20p không chuyển khoản
     startDepositCleanup();
+
+    // Start daily report job — gửi báo cáo thống kê cuối ngày (23:59 giờ VN) qua Telegram
+    startDailyReport();
 
     // === Auto-fix: chuẩn hoá index + data cũ cho `sepayTransactionId` ===
     // Bug cũ: model khai báo `default: null` + `sparse: true`. Vì default = null,
@@ -138,10 +144,14 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/accounts', accountRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/deposits', depositRoutes);
+// Thống kê (truy cập / đơn / nạp) — mount TRƯỚC adminRoutes để đường dẫn
+// /api/admin/analytics được xử lý ở đây (adminRoutes có thể chuyển tiếp).
+app.use('/api/admin/analytics', adminStatsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin', adminAccessLog);
 app.use('/api/admin/promotions', promotionRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/analytics', analyticsRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/spin', spinRoutes);
 app.use('/api/social-links', socialLinksRoutes);

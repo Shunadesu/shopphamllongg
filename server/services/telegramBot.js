@@ -5,6 +5,7 @@ import DepositRequest from '../models/DepositRequest.js';
 import User from '../models/User.js';
 import BankAccount from '../models/BankAccount.js';
 import { calculateSpinsAwarded } from '../utils/spinLogic.js';
+import { recordDepositApproved } from './dailyStats.js';
 
 let bot = null;
 let adminChatId = null;
@@ -282,6 +283,11 @@ async function handleCallbackQuery(ctx) {
 
       await deposit.save();
 
+      // === Thống kê: ghi nhận 1 lượt nạp + tổng tiền nạp ===
+      recordDepositApproved(deposit).catch((err) =>
+        console.error('dailyStats recordDepositApproved error:', err.message)
+      );
+
       // Update message with spin info
       const updatedMessage = ctx.callbackQuery.message.text + `\n\n✅ <b>ĐÃ DUYỆT</b>\n⏰ ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n👤 Xử lý từ Telegram${spinsAwarded > 0 ? `\n🎡 Nhận thêm: <b>${spinsAwarded} lượt quay</b>` : ''}`;
       
@@ -457,6 +463,38 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
     console.log(`✅ Telegram purchase notification sent for order ${order.orderNumber}`);
   } catch (error) {
     console.error('❌ Failed to send Telegram purchase notification:', error.message);
+  }
+}
+
+/**
+ * Gửi một message HTML bất kỳ tới chat của admin.
+ *
+ * Dùng chung cho các báo cáo định kỳ (vd: báo cáo cuối ngày trong
+ * `services/dailyReport.js`) mà không cần lặp lại logic khởi tạo bot.
+ *
+ * @param {string} text - Nội dung (hỗ trợ HTML của Telegram)
+ * @param {Object} [options]
+ * @param {boolean} [options.silent=true] - true → không log lỗi ra console khi bot chưa cấu hình
+ * @returns {Promise<boolean>} true nếu gửi thành công
+ */
+export async function sendTelegramMessage(text, { silent = true } = {}) {
+  if (!bot || !adminChatId) {
+    if (!silent) {
+      console.warn('⚠️ Telegram bot chưa được cấu hình — bỏ qua gửi message.');
+    }
+    return false;
+  }
+
+  try {
+    await bot.api.sendMessage({
+      chat_id: adminChatId,
+      text,
+      parse_mode: 'HTML',
+    });
+    return true;
+  } catch (error) {
+    console.error('❌ Failed to send Telegram message:', error.message);
+    return false;
   }
 }
 

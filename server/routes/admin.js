@@ -17,6 +17,7 @@ import WebhookLog from '../models/WebhookLog.js';
 import { adminAuth } from '../middleware/auth.js';
 import { encrypt, decrypt } from '../utils/encryption.js';
 import { calculateSpinsAwarded } from '../utils/spinLogic.js';
+import { recordOrderCompleted, revertOrderStats, recordDepositApproved } from '../services/dailyStats.js';
 
 const router = express.Router();
 
@@ -1056,8 +1057,14 @@ router.put('/orders/:id/status', adminAuth, async (req, res) => {
       return res.status(404).json({ message: 'Đơn hàng không tồn tại' });
     }
 
-    // Nếu hủy đơn → trả lại account về trạng thái available
-    if (status === 'cancelled' && order.status !== 'cancelled') {
+    const prevStatus = order.status;
+
+    // Đồng bộ trạng thái tài khoản theo trạng thái đơn:
+    //   - Hủy đơn            → trả account về 'available' (giải phóng).
+    //   - Hoàn thành lại đơn  → đặt account về 'sold' cho người mua.
+    // Điều này giữ cho số liệu "số tài khoản đã bán" khớp với thực tế tài
+    // khoản nào đang ở trạng thái 'sold'.
+    if (status === 'cancelled' && prevStatus !== 'cancelled') {
       for (const item of order.items) {
         await GameAccount.findByIdAndUpdate(item.accountId, {
           status: 'available',
@@ -1065,10 +1072,34 @@ router.put('/orders/:id/status', adminAuth, async (req, res) => {
           soldAt: null
         });
       }
+    } else if (status === 'completed' && prevStatus === 'cancelled') {
+      for (const item of order.items) {
+        await GameAccount.findByIdAndUpdate(item.accountId, {
+          status: 'sold',
+          soldTo: order.userId,
+          soldAt: new Date()
+        });
+      }
     }
 
     order.status = status;
     await order.save();
+
+    // === Thống kê: cập nhật số liệu theo thay đổi trạng thái ===
+    // - Chuyển sang 'completed' lần đầu → ghi thêm đơn / doanh thu / tài khoản bán.
+    // - Chuyển từ 'completed' sang trạng thái khác → hoàn tác số liệu đã ghi.
+    //
+    // Gọi SAU khi đã cập nhật trạng thái tài khoản + lưu đơn, để khi hoàn tác
+    // thì số liệu khớp với trạng thái thực tế của tài khoản.
+    if (status === 'completed' && prevStatus !== 'completed') {
+      recordOrderCompleted(order).catch((err) =>
+        console.error('dailyStats recordOrderCompleted error:', err.message)
+      );
+    } else if (prevStatus === 'completed' && status !== 'completed') {
+      revertOrderStats(order).catch((err) =>
+        console.error('dailyStats revertOrderStats error:', err.message)
+      );
+    }
 
     res.json({ message: 'Cập nhật trạng thái thành công', order });
   } catch (error) {
@@ -1227,6 +1258,12 @@ router.put('/deposits/:id/approve', adminAuth, async (req, res) => {
     // Commit transaction — cả 2 thay đổi đều được apply hoặc không có gì được apply
     await session.commitTransaction();
     session.endSession();
+
+    // === Thống kê: ghi nhận 1 lượt nạp + tổng tiền nạp ===
+    // Cờ `statsRecorded` đảm bảo chỉ tính 1 lần dù có nhiều đường duyệt.
+    recordDepositApproved(deposit).catch((err) =>
+      console.error('dailyStats recordDepositApproved error:', err.message)
+    );
 
     res.json({
       message: 'Đã duyệt yêu cầu nạp tiền',

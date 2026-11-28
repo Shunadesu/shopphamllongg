@@ -9,6 +9,7 @@ import { decrypt } from '../utils/encryption.js';
 import { getEffectivePrice, applyPromotionPricing } from '../utils/priceCalculator.js';
 import { purchaseLimiter } from '../middleware/rateLimiter.js';
 import { sendPurchaseNotification } from '../services/telegramBot.js';
+import { recordOrderCompleted } from '../services/dailyStats.js';
 
 const router = express.Router();
 
@@ -81,6 +82,11 @@ router.post('/buy-now', auth, purchaseLimiter, async (req, res) => {
 
     // Commit transaction
     await session.commitTransaction();
+
+    // === Thống kê: ghi nhận đơn completed (1 đơn, N tài khoản, doanh thu) ===
+    recordOrderCompleted(order).catch((err) =>
+      console.error('dailyStats recordOrderCompleted error:', err.message)
+    );
 
     // === Telegram: thông báo đơn hàng mới (fire-and-forget, không block response) ===
     try {
@@ -293,6 +299,11 @@ router.post('/checkout', auth, purchaseLimiter, async (req, res) => {
 
     // Commit transaction
     await session.commitTransaction();
+
+    // === Thống kê: ghi nhận đơn completed (1 đơn, N tài khoản, doanh thu) ===
+    recordOrderCompleted(order).catch((err) =>
+      console.error('dailyStats recordOrderCompleted error:', err.message)
+    );
 
     // Populate order for response (outside transaction)
     await order.populate({

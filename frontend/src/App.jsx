@@ -15,6 +15,7 @@ import { getImageUrl, getResponsiveImageUrl } from './utils/api';
 import { syncCacheVersion, stripCacheBustParam } from './utils/cacheVersion';
 import { takePendingAuthRedirect } from './utils/pendingAuthRedirect';
 import { useAuthStore } from './store/authStore';
+import { initAnalytics, trackRouteChange } from './utils/analytics';
 
 // Pages — tất cả đều lazy-load để main bundle chỉ chứa shell + shared deps.
 // Trước đây chỉ Home được lazy → các route khác import tĩnh kéo theo
@@ -44,6 +45,23 @@ function ScrollToTop() {
       top: 0,
       behavior: 'smooth'
     });
+  }, [pathname]);
+
+  return null;
+}
+
+// Đếm lượt truy cập (session) — gửi 1 lần khi mount, và gửi lại khi đổi
+// route nếu phiên mới (server tự dedup theo sessionId nên gửi thừa cũng an toàn).
+function AnalyticsTracker() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const cleanup = initAnalytics();
+    return cleanup;
+  }, []);
+
+  useEffect(() => {
+    trackRouteChange();
   }, [pathname]);
 
   return null;
@@ -419,6 +437,7 @@ function App() {
   return (
     <div className="min-h-screen flex flex-col">
       <ScrollToTop />
+      <AnalyticsTracker />
       {/* Default SEO Head - reads settings from useSettingsStore automatically,
           so admin SEO settings flow all the way through to the tab title.
           Individual pages can still override via props (e.g. AccountDetail). */}

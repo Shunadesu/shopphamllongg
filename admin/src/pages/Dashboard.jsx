@@ -142,21 +142,25 @@ export default function Dashboard() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
         {statCards.map((stat, index) => (
           <div
             key={index}
-            className={`card ${stat.bgColor} border ${stat.borderColor}`}
+            className={`card px-3 py-2.5 ${stat.bgColor} border ${stat.borderColor}`}
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-400 mb-1">{stat.title}</p>
-                <p className={`text-2xl font-bold ${stat.textColor}`}>
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`p-1.5 ${stat.bgColor} rounded-lg ${stat.borderColor} border shrink-0`}
+              >
+                <stat.icon className={`text-base ${stat.textColor}`} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] text-slate-400 truncate leading-tight">
+                  {stat.title}
+                </p>
+                <p className={`text-base font-bold ${stat.textColor} truncate leading-tight`}>
                   {stat.value}
                 </p>
-              </div>
-              <div className={`p-3 ${stat.bgColor} rounded-xl ${stat.borderColor} border`}>
-                <stat.icon className={`text-2xl ${stat.textColor}`} />
               </div>
             </div>
           </div>
@@ -400,37 +404,43 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="card bg-cyan-500/10 border-cyan-500/30">
-          <div className="flex items-center gap-3">
-            <FiClock className="text-3xl text-cyan-400" />
-            <div>
-              <p className="text-sm text-slate-400">Đơn chờ xử lý</p>
-              <p className="text-2xl font-bold text-cyan-400">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        <div className="card px-3 py-2.5 bg-cyan-500/10 border-cyan-500/30">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 bg-cyan-500/10 rounded-lg border border-cyan-500/30 shrink-0">
+              <FiClock className="text-base text-cyan-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-400 truncate leading-tight">Đơn chờ xử lý</p>
+              <p className="text-base font-bold text-cyan-400 truncate leading-tight">
                 {stats?.pendingOrders || 0}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="card bg-green-500/10 border-green-500/30">
-          <div className="flex items-center gap-3">
-            <FiCheckCircle className="text-3xl text-green-400" />
-            <div>
-              <p className="text-sm text-slate-400">Đơn hoàn thành</p>
-              <p className="text-2xl font-bold text-green-400">
+        <div className="card px-3 py-2.5 bg-green-500/10 border-green-500/30">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 bg-green-500/10 rounded-lg border border-green-500/30 shrink-0">
+              <FiCheckCircle className="text-base text-green-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-400 truncate leading-tight">Đơn hoàn thành</p>
+              <p className="text-base font-bold text-green-400 truncate leading-tight">
                 {stats?.completedOrders || 0}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="card bg-red-500/10 border-red-500/30">
-          <div className="flex items-center gap-3">
-            <FiXCircle className="text-3xl text-red-400" />
-            <div>
-              <p className="text-sm text-slate-400">Đơn đã hủy</p>
-              <p className="text-2xl font-bold text-red-400">
+        <div className="card px-3 py-2.5 bg-red-500/10 border-red-500/30">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 bg-red-500/10 rounded-lg border border-red-500/30 shrink-0">
+              <FiXCircle className="text-base text-red-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-400 truncate leading-tight">Đơn đã hủy</p>
+              <p className="text-base font-bold text-red-400 truncate leading-tight">
                 {stats?.cancelledOrders || 0}
               </p>
             </div>

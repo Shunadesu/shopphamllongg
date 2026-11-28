@@ -39,6 +39,30 @@ const orderSchema = new mongoose.Schema({
   spinsAwarded: {
     type: Number,
     default: 0
+  },
+  // Trạng thái "đơn này có đang được tính vào DailyStat hay không".
+  //
+  // Dùng COUNTER (`statsCount`) thay vì boolean thuần vì vòng đời đơn có thể
+  // đi qua nhiều lần đổi trạng thái:
+  //   completed → cancelled → completed
+  // Boolean đơn giản sẽ "kẹt" ở giá trị false sau lần revert và không ghi
+  // lại được, còn counter cho phép ghi (tăng) / hoàn tác (giảm) nhiều lần
+  // mà vẫn giữ được trạng thái đúng.
+  //
+  //   statsCount = 0  → chưa tính vào DailyStat
+  //   statsCount = 1  → đang được tính
+  //
+  // `statsRecorded` là cờ boolean cũ, giữ lại cho tương thích dữ liệu đã
+  // tồn tại. Luôn được đồng bộ với `statsCount`
+  // (statsCount > 0 ⟺ statsRecorded === true).
+  statsCount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  statsRecorded: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true

@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import AdminLayout from './layouts/AdminLayout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import Statistics from './pages/Statistics';
 import Categories from './pages/Categories';
 import CategoryForm from './pages/CategoryForm';
 import BankAccounts from './pages/BankAccounts';
@@ -122,6 +123,7 @@ function App() {
             }
           >
             <Route index element={<Dashboard />} />
+            <Route path="statistics" element={<Statistics />} />
             <Route path="categories" element={<Categories />} />
             <Route path="categories/add" element={<CategoryForm />} />
             <Route path="categories/edit/:id" element={<CategoryForm />} />

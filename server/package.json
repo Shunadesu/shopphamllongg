@@ -11,6 +11,7 @@
     "change-admin-password": "node scripts/changeAdminPassword.js",
     "delete-admin": "node scripts/deleteAdminByUsername.js",
     "seed:deposit-config": "node scripts/seedDepositConfig.js",
+    "backfill:daily-stats": "node scripts/backfillDailyStats.js",
     "check-transaction": "node scripts/check-transaction-support.js"
   },
   "keywords": [],

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import {
   FiHome, FiGrid, FiShoppingBag, FiShoppingCart,
-  FiDollarSign, FiUsers, FiImage, FiBell, FiSettings, FiLogOut, FiCreditCard, FiCalendar, FiTag, FiActivity, FiPercent, FiCheckSquare, FiChevronLeft, FiChevronRight
+  FiDollarSign, FiUsers, FiImage, FiBell, FiSettings, FiLogOut, FiCreditCard, FiCalendar, FiTag, FiActivity, FiPercent, FiCheckSquare, FiChevronLeft, FiChevronRight, FiBarChart2
 } from 'react-icons/fi';
 import { GiSpinningBlades } from 'react-icons/gi';
 import { useAuthStore } from '../store/authStore';
@@ -28,6 +28,7 @@ export default function AdminLayout() {
 
   const menuItems = [
     { path: '/', icon: FiHome, label: 'Dashboard' },
+    { path: '/statistics', icon: FiBarChart2, label: 'Thống kê' },
     { path: '/categories', icon: FiGrid, label: 'Danh mục' },
     { path: '/accounts', icon: FiShoppingBag, label: 'Tài khoản' },
     { path: '/sold-accounts', icon: FiCheckSquare, label: 'Acc đã bán' },
