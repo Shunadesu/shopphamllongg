@@ -16,6 +16,8 @@ import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
 import HeroPhamLong from '../components/HeroPhamLong';
 import YoutubeVideoSection from '../components/YoutubeVideoSection';
+import PurchaseStepsSection from '../components/PurchaseStepsSection';
+import PromoActionSection from '../components/PromoActionSection';
 import CategoryAccountSection from '../components/CategoryAccountSection';
 import SubcategoryGrid from '../components/SubcategoryGrid';
 import PaginationNav from '../components/Pagination';
@@ -718,6 +720,9 @@ const Home = () => {
         </div>
       </section>
       ) : null}
+
+      <PurchaseStepsSection />
+      <PromoActionSection />
 
       {/* Video YouTube — lấy link admin đã lưu ở Sliders, đặt ngay trước Footer */}
       <YoutubeVideoSection sliders={sliders} />

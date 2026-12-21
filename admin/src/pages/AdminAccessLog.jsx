@@ -14,6 +14,18 @@ const METHOD_COLORS = {
   DELETE: 'bg-red-500/20 text-red-400',
 };
 
+const EVENT_COLORS = {
+  request: 'bg-slate-700 text-slate-300',
+  login_success: 'bg-green-500/20 text-green-400',
+  access_blocked: 'bg-red-500/20 text-red-400',
+};
+
+const EVENT_LABELS = {
+  request: 'Yêu cầu',
+  login_success: 'Đăng nhập',
+  access_blocked: 'Bị chặn',
+};
+
 function StatusBadge({ code }) {
   if (!code) return <span className="text-slate-500">—</span>;
   if (code >= 200 && code < 300) return <span className="text-green-400 font-mono">{code}</span>;
@@ -30,6 +42,15 @@ function MethodBadge({ method }) {
   );
 }
 
+function EventBadge({ eventType }) {
+  const type = eventType || 'request';
+  return (
+    <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${EVENT_COLORS[type] || EVENT_COLORS.request}`}>
+      {EVENT_LABELS[type] || type}
+    </span>
+  );
+}
+
 export default function AdminAccessLog() {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({
@@ -37,6 +58,7 @@ export default function AdminAccessLog() {
     method: '',
     path: '',
     date: '',
+    eventType: '',
   });
 
   const limit = 30;
@@ -51,6 +73,7 @@ export default function AdminAccessLog() {
       if (filters.method) params.set('method', filters.method);
       if (filters.path) params.set('path', filters.path);
       if (filters.date) params.set('date', filters.date);
+      if (filters.eventType) params.set('eventType', filters.eventType);
       const { data } = await api.get(`/admin/admins/access-logs?${params.toString()}`);
       return data;
     },
@@ -96,6 +119,20 @@ export default function AdminAccessLog() {
         </div>
 
         <div>
+          <label className="block text-xs text-slate-500 mb-1">Sự kiện</label>
+          <select
+            value={filters.eventType}
+            onChange={(e) => handleFilterChange('eventType', e.target.value)}
+            className="input-field text-sm"
+          >
+            <option value="">Tất cả</option>
+            <option value="request">Yêu cầu API</option>
+            <option value="login_success">Đăng nhập thành công</option>
+            <option value="access_blocked">Truy cập bị chặn</option>
+          </select>
+        </div>
+
+        <div>
           <label className="block text-xs text-slate-500 mb-1">Method</label>
           <select
             value={filters.method}
@@ -124,7 +161,7 @@ export default function AdminAccessLog() {
         <div>
           <button
             onClick={() => {
-              setFilters({ adminId: '', method: '', path: '', date: '' });
+              setFilters({ adminId: '', method: '', path: '', date: '', eventType: '' });
               setPage(1);
             }}
             className="flex items-center gap-1 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-400 rounded-lg transition-all text-sm"
@@ -151,11 +188,13 @@ export default function AdminAccessLog() {
               <thead>
                 <tr>
                   <th>Thời gian</th>
+                  <th>Sự kiện</th>
                   <th>Admin</th>
                   <th>Method</th>
                   <th>Path</th>
                   <th>IP</th>
                   <th>Status</th>
+                  <th>Lý do</th>
                   <th>Phản hồi</th>
                 </tr>
               </thead>
@@ -165,6 +204,9 @@ export default function AdminAccessLog() {
                     <tr key={log._id} className="hover:bg-slate-800/50">
                       <td className="text-slate-400 text-xs whitespace-nowrap">
                         {format(new Date(log.createdAt), 'dd/MM/yyyy HH:mm:ss', { locale: vi })}
+                      </td>
+                      <td>
+                        <EventBadge eventType={log.eventType} />
                       </td>
                       <td className="text-cyan-400 text-sm font-medium">
                         {log.adminUsername}
@@ -181,6 +223,9 @@ export default function AdminAccessLog() {
                       <td>
                         <StatusBadge code={log.statusCode} />
                       </td>
+                      <td className="text-slate-400 text-xs max-w-xs truncate" title={log.reason || ''}>
+                        {log.reason || '—'}
+                      </td>
                       <td className="text-slate-400 text-xs font-mono">
                         {log.responseTime != null ? `${log.responseTime}ms` : '—'}
                       </td>
@@ -188,7 +233,7 @@ export default function AdminAccessLog() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="7" className="text-center text-slate-400 py-8">
+                    <td colSpan="9" className="text-center text-slate-400 py-8">
                       Không có bản ghi nào
                     </td>
                   </tr>

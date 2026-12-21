@@ -10,6 +10,11 @@ import { recordDepositApproved } from './dailyStats.js';
 let bot = null;
 let adminChatId = null;
 
+// Dedupe thông báo bị chặn theo user+IP trong 5 phút để tránh spam khi
+// cùng một IP liên tục gọi API admin sau khi bị từ chối.
+const blockedNotifyCache = new Map();
+const BLOCKED_NOTIFY_TTL_MS = 5 * 60 * 1000;
+
 /**
  * Escape HTML để an toàn khi nhét vào caption/text Telegram
  * (tránh lỗi parse khi username/title chứa ký tự đặc biệt như &, <, >)
@@ -496,6 +501,61 @@ export async function sendTelegramMessage(text, { silent = true } = {}) {
     console.error('❌ Failed to send Telegram message:', error.message);
     return false;
   }
+}
+
+/**
+ * Gửi thông báo đăng nhập/truy cập admin qua Telegram.
+ * Không đưa password, OTP hay token vào nội dung.
+ *
+ * @param {Object} params
+ * @param {Object} params.user - User doc/object (chỉ dùng username/_id)
+ * @param {string} params.ip
+ * @param {'login_success'|'access_blocked'|'request'} params.eventType
+ * @param {string} [params.reason]
+ * @returns {Promise<boolean>}
+ */
+export async function notifyAdminAccess({ user, ip = '', eventType = 'request', reason = '' } = {}) {
+  const username = user?.username || 'unknown';
+  const isBlocked = eventType === 'access_blocked';
+
+  if (isBlocked) {
+    const now = Date.now();
+    const key = `${user?._id || username}|${ip}`;
+    const lastSentAt = blockedNotifyCache.get(key);
+
+    if (lastSentAt && now - lastSentAt < BLOCKED_NOTIFY_TTL_MS) return false;
+
+    blockedNotifyCache.set(key, now);
+
+    // Dọn các key cũ để Map không tăng vô hạn theo thời gian.
+    if (blockedNotifyCache.size > 500) {
+      for (const [cacheKey, sentAt] of blockedNotifyCache) {
+        if (now - sentAt >= BLOCKED_NOTIFY_TTL_MS) blockedNotifyCache.delete(cacheKey);
+      }
+    }
+  }
+
+  const title = eventType === 'login_success'
+    ? '✅ ĐĂNG NHẬP ADMIN THÀNH CÔNG'
+    : isBlocked
+      ? '⛔ TRUY CẬP ADMIN BỊ CHẶN'
+      : '🔐 TRUY CẬP ADMIN';
+
+  const timeLine = new Date().toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour12: false,
+  });
+
+  const lines = [
+    `<b>${title}</b>`,
+    `👤 Admin: <b>${escapeHtml(username)}</b>`,
+    `🌐 IP: <code>${escapeHtml(ip || 'unknown')}</code>`,
+    `⏰ Thời gian: ${timeLine}`,
+  ];
+
+  if (reason) lines.push(`📝 Lý do: ${escapeHtml(reason)}`);
+
+  return sendTelegramMessage(lines.join('\n'));
 }
 
 export default bot;

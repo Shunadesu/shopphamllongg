@@ -3,6 +3,10 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import SiteSetting from '../models/SiteSetting.js';
 import { auth } from '../middleware/auth.js';
+import { recordAdminAccess } from '../middleware/adminAccessLog.js';
+import { getClientIp } from '../utils/clientIp.js';
+import { checkAdminIpAccess } from '../utils/ipAccess.js';
+import { notifyAdminAccess } from '../services/telegramBot.js';
 import { generateOTP, verifyOTP, getResendCooldown } from '../services/otpService.js';
 import { sendOtpEmail } from '../services/emailSender.js';
 
@@ -26,6 +30,48 @@ const safeUser = (user) => ({
   isActive: user.isActive,
   createdAt: user.createdAt
 });
+
+// Ghi một lần đăng nhập admin thành công: log, cập nhật lastLogin và báo Telegram.
+const markAdminLoginSuccess = async (req, res, user, ip) => {
+  recordAdminAccess(req, res, {
+    eventType: 'login_success',
+    adminId: user._id,
+    adminUsername: user.username,
+    ip,
+  });
+
+  try {
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { lastLogin: new Date(), lastLoginIp: ip } }
+    );
+  } catch (err) {
+    console.error('[AdminAccess] Failed to update lastLogin:', err.message);
+  }
+
+  notifyAdminAccess({ user, ip, eventType: 'login_success' })
+    .catch((err) => console.error('[AdminAccess] Telegram notify failed:', err.message));
+};
+
+// IP không nằm trong danh sách cho phép: ghi log + báo Telegram (có dedupe).
+const blockAdminAccess = (req, res, user, ip, ipCheck) => {
+  recordAdminAccess(req, res, {
+    eventType: 'access_blocked',
+    adminId: user?._id || null,
+    adminUsername: user?.username || 'unknown',
+    reason: ipCheck.reason,
+    ip,
+  });
+
+  notifyAdminAccess({
+    user,
+    ip,
+    eventType: 'access_blocked',
+    reason: ipCheck.reason,
+  }).catch((err) => console.error('[AdminAccess] Telegram notify failed:', err.message));
+
+  return res.status(403).json({ message: ipCheck.reason });
+};
 
 // POST /api/auth/register - Đăng ký tài khoản mới
 router.post('/register', async (req, res) => {
@@ -116,6 +162,14 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ message: 'Tên đăng nhập hoặc mật khẩu không đúng' });
     }
 
+    // Admin cũng có thể dùng form đăng nhập thường → áp cùng chính sách IP.
+    if (user.role === 'admin') {
+      const ip = getClientIp(req);
+      const ipCheck = checkAdminIpAccess(user, ip);
+      if (!ipCheck.allowed) return blockAdminAccess(req, res, user, ip, ipCheck);
+      await markAdminLoginSuccess(req, res, user, ip);
+    }
+
     const token = generateToken(user._id);
 
     res.json({
@@ -184,11 +238,17 @@ router.post('/admin/send-otp', async (req, res) => {
       return res.status(401).json({ message: 'Tên đăng nhập hoặc mật khẩu không đúng' });
     }
 
+    // Kiểm tra IP trước khi gửi OTP và trước cả chế độ bypass OTP.
+    const ip = getClientIp(req);
+    const ipCheck = checkAdminIpAccess(user, ip);
+    if (!ipCheck.allowed) return blockAdminAccess(req, res, user, ip, ipCheck);
+
     // ── DEV BYPASS: nếu admin_otp_enabled=false thì trả token luôn ──
     const otpSetting = await SiteSetting.findOne({ key: 'admin_otp_enabled' });
     const otpBypassed = otpSetting && otpSetting.value === 'false';
 
     if (otpBypassed) {
+      await markAdminLoginSuccess(req, res, user, ip);
       const token = generateToken(user._id);
       console.log(`[AUTH] ⚙️ OTP bypassed for admin ${normalizedUsername} (admin_otp_enabled=false)`);
       return res.json({
@@ -281,6 +341,12 @@ router.post('/admin/verify-otp', async (req, res) => {
     if (!user.isActive) {
       return res.status(401).json({ message: 'Tài khoản đã bị khóa.' });
     }
+
+    const ip = getClientIp(req);
+    const ipCheck = checkAdminIpAccess(user, ip);
+    if (!ipCheck.allowed) return blockAdminAccess(req, res, user, ip, ipCheck);
+
+    await markAdminLoginSuccess(req, res, user, ip);
 
     // Generate JWT
     const token = generateToken(user._id);

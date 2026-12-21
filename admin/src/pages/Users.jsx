@@ -4,7 +4,7 @@ import api from '../utils/api';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { FiSearch, FiEye, FiUserCheck, FiUserX, FiDollarSign, FiEdit, FiLock, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiEye, FiUserCheck, FiUserX, FiDollarSign, FiEdit, FiLock, FiTrash2, FiGlobe } from 'react-icons/fi';
 import { TableSkeleton } from '../components/SkeletonLoader';
 
 export default function Users() {
@@ -72,6 +72,10 @@ export default function Users() {
   // State for password change modal
   const [passwordChangeUser, setPasswordChangeUser] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+
+  // State for allowed IPs modal (admin accounts only)
+  const [allowedIpsUser, setAllowedIpsUser] = useState(null);
+  const [allowedIpsText, setAllowedIpsText] = useState('');
   
   // State for delete confirmation modal
   const [deleteConfirmUser, setDeleteConfirmUser] = useState(null);
@@ -88,6 +92,24 @@ export default function Users() {
       setPasswordChangeUser(null);
       setNewPassword('');
       toast.success('Đã đổi mật khẩu thành công');
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Có lỗi xảy ra');
+    },
+  });
+
+  const allowedIpsMutation = useMutation({
+    mutationFn: ({ id, allowedIps }) =>
+      api.patch(`/admin/users/${id}/allowed-ips`, { allowedIps }),
+    onSuccess: (response) => {
+      const updated = response.data.user;
+      queryClient.invalidateQueries(['admin-users']);
+      setSelectedUser((prev) =>
+        prev?._id === updated._id ? { ...prev, ...updated } : prev
+      );
+      setAllowedIpsUser(null);
+      setAllowedIpsText('');
+      toast.success(response.data.message || 'Đã cập nhật IP truy cập');
     },
     onError: (error) => {
       toast.error(error.response?.data?.message || 'Có lỗi xảy ra');
@@ -357,6 +379,7 @@ export default function Users() {
               <th>Lượt quay</th>
               <th>Số acc đã mua</th>
               <th>Quyền</th>
+              <th>IP truy cập</th>
               <th>Ngày tạo</th>
               <th>Thao tác</th>
             </tr>
@@ -558,6 +581,33 @@ export default function Users() {
                       <span className="badge badge-info">User</span>
                     )}
                   </td>
+                  <td className="text-slate-400 text-xs font-mono">
+                    {user.role === 'admin' ? (
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="max-w-[120px] truncate"
+                          title={(user.allowedIps || []).join(', ') || 'Không giới hạn IP'}
+                        >
+                          {user.allowedIps?.length
+                            ? `${user.allowedIps.length} IP`
+                            : 'Không giới hạn'}
+                        </span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAllowedIpsUser(user);
+                            setAllowedIpsText((user.allowedIps || []).join('\n'));
+                          }}
+                          className="p-1 hover:bg-cyan-500/30 text-cyan-400 rounded transition-all"
+                          title="Cấu hình IP truy cập"
+                        >
+                          <FiGlobe size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-slate-600">—</span>
+                    )}
+                  </td>
                   <td className="text-slate-400 text-sm">
                     {format(new Date(user.createdAt), 'dd/MM/yyyy', { locale: vi })}
                   </td>
@@ -599,7 +649,7 @@ export default function Users() {
               ))
             ) : (
               <tr>
-                <td colSpan="11" className="text-center text-slate-400 py-4">
+                <td colSpan="12" className="text-center text-slate-400 py-4">
                   Chưa có người dùng nào
                 </td>
               </tr>
@@ -771,6 +821,21 @@ export default function Users() {
                     <p className="text-slate-100">
                       {format(new Date(selectedUser.lastLogin), 'dd/MM/yyyy HH:mm:ss', { locale: vi })}
                     </p>
+                  </div>
+                )}
+                {selectedUser.role === 'admin' && (
+                  <div className="pt-2 border-t border-slate-700">
+                    <p className="text-sm text-slate-400">IP truy cập được phép</p>
+                    <p className="text-slate-100 font-mono text-sm break-all">
+                      {(selectedUser.allowedIps || []).length > 0
+                        ? (selectedUser.allowedIps || []).join(', ')
+                        : 'Không giới hạn'}
+                    </p>
+                    {selectedUser.lastLoginIp && (
+                      <p className="text-slate-400 text-xs mt-1 font-mono">
+                        IP đăng nhập gần nhất: {selectedUser.lastLoginIp}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -954,6 +1019,67 @@ export default function Users() {
                 }`}
               >
                 {changePasswordMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Allowed IPs Modal */}
+      {allowedIpsUser && (
+        <div className="!mt-0 fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className="card max-w-lg w-full">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2 bg-cyan-500/20 rounded-lg">
+                <FiGlobe className="text-cyan-400" size={24} />
+              </div>
+              <h2 className="text-2xl font-bold text-slate-100">Cấu hình IP truy cập</h2>
+            </div>
+
+            <div className="space-y-4 mb-6">
+              <p className="text-sm text-slate-400">
+                Admin: <span className="font-semibold text-slate-100">{allowedIpsUser.username}</span>
+              </p>
+              <div>
+                <label className="text-sm text-slate-400 block mb-2">
+                  Danh sách IP được phép
+                </label>
+                <textarea
+                  rows={6}
+                  value={allowedIpsText}
+                  onChange={(e) => setAllowedIpsText(e.target.value)}
+                  placeholder={'203.0.113.45\n2001:db8::1'}
+                  className="input-field w-full font-mono text-sm"
+                  autoFocus
+                />
+                <p className="text-xs text-slate-500 mt-2">
+                  Mỗi IP một dòng hoặc cách nhau bằng dấu phẩy. Để trống nghĩa là không giới hạn IP.
+                  Tối đa 20 IP.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setAllowedIpsUser(null);
+                  setAllowedIpsText('');
+                }}
+                className="flex-1 btn-secondary"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={() => allowedIpsMutation.mutate({
+                  id: allowedIpsUser._id,
+                  allowedIps: allowedIpsText,
+                })}
+                disabled={allowedIpsMutation.isPending}
+                className={`flex-1 btn-primary ${
+                  allowedIpsMutation.isPending ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
+              >
+                {allowedIpsMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
               </button>
             </div>
           </div>

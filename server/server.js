@@ -23,7 +23,6 @@ import orderRoutes from './routes/orders.js';
 import depositRoutes from './routes/deposits.js';
 import adminRoutes from './routes/admin.js';
 import adminStatsRoutes from './routes/adminStats.js';
-import adminAccessLog from './middleware/adminAccessLog.js';
 import settingsRoutes from './routes/settings.js';
 import uploadRoutes from './routes/upload.js';
 import mediaRoutes from './routes/media.js';
@@ -148,7 +147,6 @@ app.use('/api/deposits', depositRoutes);
 // /api/admin/analytics được xử lý ở đây (adminRoutes có thể chuyển tiếp).
 app.use('/api/admin/analytics', adminStatsRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/admin', adminAccessLog);
 app.use('/api/admin/promotions', promotionRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/analytics', analyticsRoutes);

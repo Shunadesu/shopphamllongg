@@ -16,6 +16,8 @@ import AdminAccessLog from '../models/AdminAccessLog.js';
 import WebhookLog from '../models/WebhookLog.js';
 import { adminAuth } from '../middleware/auth.js';
 import { encrypt, decrypt } from '../utils/encryption.js';
+import { getClientIp } from '../utils/clientIp.js';
+import { parseAllowedIps, checkAdminIpAccess, MAX_ALLOWED_IPS } from '../utils/ipAccess.js';
 import { calculateSpinsAwarded } from '../utils/spinLogic.js';
 import { recordOrderCompleted, revertOrderStats, recordDepositApproved } from '../services/dailyStats.js';
 
@@ -1702,6 +1704,72 @@ router.put('/users/:id/spins', adminAuth, async (req, res) => {
   }
 });
 
+// Cấu hình danh sách IP được phép cho tài khoản admin.
+// Danh sách rỗng = không giới hạn IP.
+router.patch('/users/:id/allowed-ips', adminAuth, async (req, res) => {
+  try {
+    const { allowedIps } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'ID người dùng không hợp lệ' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ message: 'Người dùng không tồn tại' });
+    }
+
+    if (user.role !== 'admin') {
+      return res.status(400).json({ message: 'Chỉ có thể cấu hình IP cho tài khoản admin' });
+    }
+
+    const { ips, invalid } = parseAllowedIps(allowedIps);
+    if (invalid.length > 0) {
+      return res.status(400).json({
+        message: `IP không hợp lệ: ${invalid.slice(0, 5).join(', ')}${invalid.length > 5 ? '...' : ''}`,
+      });
+    }
+
+    if (ips.length > MAX_ALLOWED_IPS) {
+      return res.status(400).json({
+        message: `Tối đa ${MAX_ALLOWED_IPS} IP cho mỗi tài khoản admin`,
+      });
+    }
+
+    const currentIp = getClientIp(req);
+
+    // Không cho admin tự khóa mình ra khỏi hệ thống khi đang có giới hạn IP.
+    const isSelf = user._id.toString() === req.user._id.toString();
+    if (isSelf && ips.length > 0 && !checkAdminIpAccess({ allowedIps: ips }, currentIp).allowed) {
+      return res.status(400).json({
+        message: `IP hiện tại (${currentIp}) phải nằm trong danh sách khi bạn tự cấu hình.`,
+      });
+    }
+
+    user.allowedIps = ips;
+    await user.save();
+
+    console.log(`✅ Admin ${req.user.username} updated allowed IPs for ${user.username}: ${ips.join(', ') || '(unrestricted)'}`);
+
+    res.json({
+      message: ips.length > 0
+        ? `Đã cập nhật ${ips.length} IP được phép`
+        : 'Đã bỏ giới hạn IP cho tài khoản này',
+      currentIp,
+      user: {
+        _id: user._id,
+        username: user.username,
+        allowedIps: user.allowedIps,
+        lastLogin: user.lastLogin,
+        lastLoginIp: user.lastLoginIp,
+      },
+    });
+  } catch (error) {
+    console.error('Update allowed IPs error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
 // ==================== SLIDERS ====================
 
 // Get all sliders
@@ -2298,7 +2366,7 @@ router.delete('/admins/:id', adminAuth, async (req, res) => {
 // Get access logs
 router.get('/admins/access-logs', adminAuth, async (req, res) => {
   try {
-    const { page = 1, limit = 50, adminId, method, path, date } = req.query;
+    const { page = 1, limit = 50, adminId, method, path, date, eventType } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const query = {};
@@ -2306,6 +2374,7 @@ router.get('/admins/access-logs', adminAuth, async (req, res) => {
     if (adminId) query.adminId = adminId;
     if (method) query.method = method;
     if (path) query.path = { $regex: path, $options: 'i' };
+    if (eventType) query.eventType = eventType;
 
     if (date) {
       const startOfDay = new Date(date);

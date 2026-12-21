@@ -57,6 +57,19 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  // Danh sách IP được phép của tài khoản admin. Rỗng = không giới hạn IP.
+  allowedIps: {
+    type: [String],
+    default: []
+  },
+  lastLogin: {
+    type: Date,
+    default: null
+  },
+  lastLoginIp: {
+    type: String,
+    default: ''
+  },
   purchaseHistory: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Order'
