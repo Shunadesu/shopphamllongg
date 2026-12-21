@@ -88,7 +88,7 @@ const Guide = () => {
         description="Hướng dẫn chi tiết cách tìm kiếm, mua và nhận tài khoản game tại Shopphamlong. Quy trình đơn giản, nhanh chóng và an toàn."
       />
 
-      <div className="min-h-screen bg-white dark:bg-dark pt-20 pb-12">
+      <div className="min-h-screen bg-white dark:bg-dark pb-12">
         <div className="container-custom">
           {/* Header */}
           <div className="text-center mb-12">

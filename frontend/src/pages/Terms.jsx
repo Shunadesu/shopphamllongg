@@ -139,7 +139,7 @@ const Terms = () => {
         description="Điều khoản và điều kiện sử dụng dịch vụ tại Shopphamlong. Quyền và trách nhiệm của người mua và người bán."
       />
 
-      <div className="min-h-screen bg-white dark:bg-dark pt-20 pb-12">
+      <div className="min-h-screen bg-white dark:bg-dark pb-12">
         <div className="container-custom">
           {/* Header */}
           <div className="text-center mb-12">

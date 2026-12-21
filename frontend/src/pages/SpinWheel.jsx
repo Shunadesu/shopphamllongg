@@ -95,7 +95,7 @@ const SpinWheel = () => {
 
   if (configLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-100 to-slate-50 dark:from-dark dark:via-dark-light dark:to-dark pt-20 pb-4">
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-100 to-slate-50 dark:from-dark dark:via-dark-light dark:to-dark pb-4">
         <div className="container-custom">
           {/* Header skeleton */}
           <div className="flex items-center justify-between mb-4">
@@ -155,7 +155,7 @@ const SpinWheel = () => {
 
   if (!config || wheelData.length === 0) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-dark pt-20 pb-4">
+      <div className="min-h-screen bg-slate-50 dark:bg-dark pb-4">
         <div className="container-custom">
           <div className="max-w-2xl mx-auto text-center py-4">
             <GiSpinningBlades className="w-16 h-16 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
@@ -179,7 +179,7 @@ const SpinWheel = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-100 to-slate-50 dark:from-dark dark:via-dark-light dark:to-dark pt-20 pb-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-100 to-slate-50 dark:from-dark dark:via-dark-light dark:to-dark pb-4">
       <div className="container-custom">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">

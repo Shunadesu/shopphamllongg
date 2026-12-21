@@ -35,7 +35,7 @@ const Cart = ({ onOpenAuth }) => {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen pt-16 pb-6">
+      <div className="min-h-screen pb-6">
         {/* SEO title is per-page (cart-specific), description/keywords/og
             fall through to settings from SEOHead. */}
         <SEOHead title="Giỏ Hàng Trống" />
@@ -54,7 +54,7 @@ const Cart = ({ onOpenAuth }) => {
   }
 
   return (
-    <div className="min-h-screen pt-16 pb-6">
+    <div className="min-h-screen pb-6">
       {/* Per-page title only — description/keywords/og come from settings. */}
       <SEOHead title={`Giỏ Hàng (${items.length} sản phẩm)`} />
       <div className="container-custom">

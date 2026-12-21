@@ -1,6 +1,7 @@
 import { Routes, Route, useLocation, useNavigate, Navigate, useParams } from 'react-router-dom';
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import Header from './components/Header';
+import DepositTicker from './components/DepositTicker';
 import Footer from './components/Footer';
 import ContactFixed from './components/ContactFixed';
 import BottomStatusBar from './components/BottomStatusBar';
@@ -94,6 +95,24 @@ function App() {
       localStorage.removeItem('settings-storage');
       localStorage.setItem('app-storage-cleaned-v2', '1');
     }
+  }, []);
+
+  // Chặn tải ảnh thông thường: không mở menu chuột phải và không kéo ảnh đi.
+  // Áp dụng ở document để mọi ảnh do admin upload đều bị chặn, kể cả ảnh trong
+  // slider/card. Người dùng vẫn click trái bình thường để xem chi tiết.
+  useEffect(() => {
+    const preventContextMenu = (event) => event.preventDefault();
+    const preventImageDrag = (event) => {
+      if (event.target instanceof HTMLImageElement) event.preventDefault();
+    };
+
+    document.addEventListener('contextmenu', preventContextMenu);
+    document.addEventListener('dragstart', preventImageDrag);
+
+    return () => {
+      document.removeEventListener('contextmenu', preventContextMenu);
+      document.removeEventListener('dragstart', preventImageDrag);
+    };
   }, []);
 
   // ── Favicon sync ──────────────────────────────────────────────────────────
@@ -443,6 +462,7 @@ function App() {
           Individual pages can still override via props (e.g. AccountDetail). */}
       <SEOHead />
       {/* Pass drawer handlers to Header */}
+      <DepositTicker />
       <Header
         onOpenAuth={handleOpenAuth}
         onOpenCart={handleOpenCart}
@@ -453,7 +473,7 @@ function App() {
         authInitialView={authInitialView}
       />
 
-      <main className="flex-grow my-4">
+      <main className="flex-grow">
         {/* Một Suspense duy nhất bao quanh toàn bộ Routes — mọi page đều
             lazy-load nên cần fallback chung. */}
         <Suspense fallback={<Loading />}>

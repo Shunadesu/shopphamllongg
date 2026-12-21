@@ -34,7 +34,7 @@ const AccountSecurity = () => {
         description="Hướng dẫn bảo mật tài khoản Garena sau khi mua. Đổi mật khẩu cấp 2, câu hỏi bảo mật để đảm bảo an toàn tuyệt đối."
       />
 
-      <div className="min-h-screen bg-white dark:bg-dark pt-20 pb-8">
+      <div className="min-h-screen bg-white dark:bg-dark pb-8">
         <div className="container-custom max-w-3xl">
           {/* Header */}
           <div className="text-center mb-6">

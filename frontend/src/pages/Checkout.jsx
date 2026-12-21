@@ -46,7 +46,7 @@ const Checkout = () => {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen pt-16 pb-6">
+      <div className="min-h-screen pb-6">
         {/* Per-page title only — description/keywords/og come from settings. */}
         <SEOHead title="Giỏ hàng trống" />
         <div className="container-custom">
@@ -62,7 +62,7 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen pt-16 pb-6">
+    <div className="min-h-screen pb-6">
       {/* Per-page title only — description/keywords/og come from settings. */}
       <SEOHead title="Thanh toán" />
       <div className="container-custom">

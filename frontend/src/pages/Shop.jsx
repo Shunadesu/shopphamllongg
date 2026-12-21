@@ -446,7 +446,7 @@ const Shop = () => {
   };
 
   return (
-    <div className="min-h-screen pt-16 pb-6">
+    <div className="min-h-screen pb-6">
       {/* SEO — App.jsx <SEOHead /> reads settings from useSettingsStore,
           so admin SEO flows through automatically. No hardcoded
           title/description/keywords here on purpose. */}

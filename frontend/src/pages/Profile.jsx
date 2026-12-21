@@ -136,7 +136,7 @@ const Profile = () => {
     : 'Tài Khoản Của Tôi';
 
   return (
-    <div className="min-h-screen pt-16 pb-6">
+    <div className="min-h-screen pb-6">
       {/* Per-page title only — description/keywords/og come from settings. */}
       <SEOHead title={seoTitle} />
       <div className="container-custom">

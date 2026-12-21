@@ -135,7 +135,7 @@ const Privacy = () => {
         description="Tìm hiểu cách Shopphamlong thu thập, sử dụng và bảo vệ thông tin cá nhân của bạn. Cam kết bảo mật và minh bạch với người dùng."
       />
 
-      <div className="min-h-screen bg-white dark:bg-dark pt-20 pb-12">
+      <div className="min-h-screen bg-white dark:bg-dark pb-12">
         <div className="container-custom">
           {/* Header */}
           <div className="text-center mb-12">

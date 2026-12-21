@@ -10,7 +10,7 @@ export default function CardDeposit() {
         <meta name="description" content="Nạp tiền bằng thẻ cào Viettel, Mobifone, Vinaphone" />
       </Helmet>
 
-      <div className="min-h-screen pt-20 pb-12 bg-light dark:bg-dark">
+      <div className="min-h-screen pb-12 bg-light dark:bg-dark">
         <div className="container mx-auto px-4">
           <div className="grid lg:grid-cols-[280px,1fr] gap-6">
             <AccountSidebar />

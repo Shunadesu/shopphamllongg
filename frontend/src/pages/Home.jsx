@@ -12,16 +12,12 @@ import { useAccountListStore } from '../store/data/accountListStore';
 import { useAccountCountsStore } from '../store/data/accountCountsStore';
 import api from '../utils/api';
 import { getResponsiveImageUrl } from '../utils/api';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay, Pagination } from 'swiper/modules';
-import 'swiper/css';
-import 'swiper/css/pagination';
-import { toYoutubeEmbedUrl } from '../utils/banner';
 import toast from 'react-hot-toast';
 import LazyImage from '../components/LazyImage';
+import HeroPhamLong from '../components/HeroPhamLong';
+import YoutubeVideoSection from '../components/YoutubeVideoSection';
 import CategoryAccountSection from '../components/CategoryAccountSection';
 import SubcategoryGrid from '../components/SubcategoryGrid';
-import TopDepositorsSection from '../components/TopDepositorsSection';
 import PaginationNav from '../components/Pagination';
 
 // Skeleton loader for category cards
@@ -32,61 +28,6 @@ const SkeletonCategoryCard = () => (
     <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/2 mx-auto" />
   </div>
 );
-
-// YouTube iframe that only loads when user clicks play — saves ~500KB of JS
-const YouTubeLazyEmbed = ({ embedUrl }) => {
-  const [playing, setPlaying] = useState(false);
-  // Derive thumbnail from YouTube video ID
-  const videoId = embedUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([^&?]+)/)?.[1];
-  // Thumbnail nhẹ hơn: mqdefault (~20KB) thay vì maxresdefault (~347KB).
-  const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/mqdefault.jpg` : null;
-
-  if (playing) {
-    return (
-      <iframe
-        src={`${embedUrl}${embedUrl.includes('?') ? '&' : '?'}autoplay=1`}
-        title="YouTube video"
-        // Phủ kín ô banner (chiều cao do ô banner quyết định) để 2 cột
-        // luôn cùng chiều cao.
-        className="block w-full h-full"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-      />
-    );
-  }
-
-  return (
-    <button
-      onClick={() => setPlaying(true)}
-      // h-full: nút chiếm đúng chiều cao của ô banner (trước đây đặt cứng
-      // aspect-ratio 16/9 nên thumbnail bị ngắn hơn banner trái → 2 cột lệch
-      // nhau). Bỏ aspect-ratio để ô cha (banner-cell) quyết định chiều cao.
-      className="relative block w-full h-full overflow-hidden rounded-md bg-slate-900 group cursor-pointer"
-      aria-label="Phát video YouTube"
-    >
-      {thumbnailUrl && (
-        <LazyImage
-          src={thumbnailUrl}
-          alt="YouTube video thumbnail"
-          className="absolute inset-0 w-full h-full"
-          eager
-          loading="lazy"
-          skeletonClassName="bg-slate-800"
-          objectFit="contain-full"
-          imgStyle={{ width: '100%', height: '100%' }}
-        />
-      )}
-      {/* Play button overlay */}
-      <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/40 transition-colors">
-        <div className="w-14 h-14 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
-          <svg viewBox="0 0 24 24" className="w-6 h-6 text-white ml-1" fill="currentColor">
-            <path d="M8 5v14l11-7z" />
-          </svg>
-        </div>
-      </div>
-    </button>
-  );
-};
 
 const Home = () => {
   const navigate = useNavigate();
@@ -118,7 +59,7 @@ const Home = () => {
   const [tempSearchCode, setTempSearchCode] = useState('');
 
   // Fetch sliders
-  const { data: sliders } = useSliders();
+  const { data: sliders, loading: slidersLoading } = useSliders();
 
   // Preload ảnh banner được inject từ App.jsx ngay khi sliders về — xem
   // App.jsx để ảnh tải song song với JS chunk (LCP).
@@ -362,115 +303,13 @@ const Home = () => {
   };
 
   return (
-    <div className="min-h-screen pt-16">
+    <div className="min-h-screen">
       {/* SEO — App.jsx <SEOHead /> (or this page's child <SEOHead>) reads
           settings from useSettingsStore, so whatever the admin saved in
           Settings → SEO flows through automatically. No hardcoded
           title/description/keywords here on purpose. */}
 
-      {/* Hero Section - Banner: Cột trái Swiper + Cột phải Ảnh/YouTube (tỷ lệ động) */}
-      <section>
-        {sliders?.leftSliders?.length > 0 || sliders?.rightBanner ? (
-          <div className="container-custom">
-            {(() => {
-              const leftWidth = sliders?.leftSliders?.[0]?.width ?? 33;
-              const rightWidth = 100 - leftWidth;
-              return (
-                <div
-                  className="rounded-md overflow-hidden banner-grid"
-                  style={{ gridTemplateColumns: `${leftWidth}fr ${rightWidth}fr` }}
-                >
-                  {/* Cột Trái — Swiper nhiều ảnh */}
-                  <div className="w-full overflow-hidden rounded-md banner-cell">
-                    <Swiper
-                      modules={[Autoplay, Pagination]}
-                      autoplay={{ delay: 4000, disableOnInteraction: false }}
-                      pagination={{ clickable: true }}
-                      loop={sliders.leftSliders.length > 1}
-                      className="banner-swiper h-full [&_.swiper-pagination-bullet-active]:!bg-primary [&_.swiper-pagination-bullet]:!bg-white/60"
-                    >
-                      {sliders.leftSliders.map((slide, slideIndex) => (
-                        <SwiperSlide key={slide._id} className="!h-full">
-                          {slide.link ? (
-                            <a href={slide.link} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
-                              <LazyImage
-                                src={slide.image}
-                                alt="Banner trái"
-                                className="w-full h-full"
-                                eager
-                                fetchpriority={slideIndex === 0 ? 'high' : undefined}
-                                srcSet={getResponsiveImageUrl(slide.image, [640, 1280, 1920])}
-                                sizes="(max-width: 768px) 100vw, 33vw"
-                                objectFit="contain-full"
-                                imgStyle={{ width: '100%', height: '100%' }}
-                              />
-                            </a>
-                          ) : (
-                            <LazyImage
-                              src={slide.image}
-                              alt="Banner trái"
-                              className="w-full h-full"
-                              eager
-                              fetchpriority={slideIndex === 0 ? 'high' : undefined}
-                              srcSet={getResponsiveImageUrl(slide.image, [640, 1280, 1920])}
-                              sizes="(max-width: 768px) 100vw, 33vw"
-                              objectFit="contain-full"
-                              imgStyle={{ width: '100%', height: '100%' }}
-                            />
-                          )}
-                        </SwiperSlide>
-                      ))}
-                    </Swiper>
-                  </div>
-
-                  {/* Cột Phải — Ảnh hoặc YouTube */}
-                  <div className="relative w-full overflow-hidden rounded-md banner-cell">
-                    {sliders.rightBanner?.type === 'youtube' && toYoutubeEmbedUrl(sliders.rightBanner.youtubeUrl) ? (
-                      <YouTubeLazyEmbed
-                        embedUrl={toYoutubeEmbedUrl(sliders.rightBanner.youtubeUrl)}
-                      />
-                    ) : sliders.rightBanner?.image ? (
-                      sliders.rightBanner.link ? (
-                        <a href={sliders.rightBanner.link} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
-                          <LazyImage
-                            src={sliders.rightBanner.image}
-                            alt="Banner phải"
-                            className="w-full h-full"
-                            eager
-                            fetchpriority="high"
-                            srcSet={getResponsiveImageUrl(sliders.rightBanner.image, [640, 1280, 1920])}
-                            sizes="(max-width: 768px) 100vw, 67vw"
-                            objectFit="contain-full"
-                            imgStyle={{ width: '100%', height: '100%' }}
-                          />
-                        </a>
-                      ) : (
-                        <LazyImage
-                          src={sliders.rightBanner.image}
-                          alt="Banner phải"
-                          className="w-full h-full"
-                          eager
-                          fetchpriority="high"
-                          srcSet={getResponsiveImageUrl(sliders.rightBanner.image, [640, 1280, 1920])}
-                          sizes="(max-width: 768px) 100vw, 67vw"
-                          objectFit="contain-full"
-                          imgStyle={{ width: '100%', height: '100%' }}
-                        />
-                      )
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-primary-dark via-primary to-accent min-h-[200px]" />
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        ) : (
-          <div className="container-custom">
-            <div className="w-full bg-gradient-to-br from-primary-dark via-primary to-accent rounded-md" style={{ minHeight: '200px' }} />
-          </div>
-        )}
-      </section>
+      <HeroPhamLong sliders={sliders} loading={slidersLoading} />
 
       <div className="pt-4">
         {/* Categories */}
@@ -880,9 +719,8 @@ const Home = () => {
       </section>
       ) : null}
 
-      {/* Top tài khoản nạp trong tháng — đặt dưới danh sách tài khoản,
-          dùng chung cache với thanh "Top nạp tháng" dưới cùng màn hình */}
-      <TopDepositorsSection />
+      {/* Video YouTube — lấy link admin đã lưu ở Sliders, đặt ngay trước Footer */}
+      <YoutubeVideoSection sliders={sliders} />
 
       {/* Buy Now Modal */}
       <BuyNowModal

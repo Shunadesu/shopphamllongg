@@ -62,7 +62,7 @@ const SpinHistory = () => {
 
   if (loading && !data) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-dark pt-20 pb-12">
+      <div className="min-h-screen bg-slate-50 dark:bg-dark pb-12">
         <div className="container-custom">
           {/* Header Skeleton */}
           <div className="flex items-center justify-between mb-6">
@@ -117,7 +117,7 @@ const SpinHistory = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-dark pt-20 pb-12">
+    <div className="min-h-screen bg-slate-50 dark:bg-dark pb-12">
       <div className="container-custom">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">

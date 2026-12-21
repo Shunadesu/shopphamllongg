@@ -155,7 +155,7 @@ const AccountDetail = ({ onOpenAuth }) => {
 
   if (!account) {
     return (
-      <div className="min-h-screen pt-16 pb-4 flex items-center justify-center">
+      <div className="min-h-screen pb-4 flex items-center justify-center">
         <p className="text-slate-500 dark:text-slate-400 text-sm">Không tìm thấy tài khoản</p>
       </div>
     );
@@ -171,7 +171,7 @@ const AccountDetail = ({ onOpenAuth }) => {
     : null;
 
   return (
-    <div className="min-h-screen pt-16 pb-4">
+    <div className="min-h-screen pb-4">
       {/* Per-account SEO. ogImage must be an absolute URL or social
           crawlers (Facebook, Twitter) won't pick it up. getImageUrl() handles
           both dev (relative) and prod (full URL) automatically. */}

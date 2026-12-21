@@ -2,27 +2,24 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
-import { useThemeStore } from '../store/themeStore';
 import { useSettings } from '../hooks/useSettings';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { useUserStore } from '../store/data/userStore';
 import { useProtectedNavigate } from '../hooks/useProtectedNavigate';
 import { getResponsiveImageUrl } from '../utils/api';
+import '../styles/heroPhamLong.css';
 // Drawers được lazy-load: chúng kéo theo framer-motion + react-hook-form
 // (~230 KB) chỉ cần khi user thực sự mở, không nên nằm trong main bundle.
 const AuthDrawer = lazy(() => import('./AuthDrawer'));
 const CartDrawer = lazy(() => import('./CartDrawer'));
 import LazyImage from './LazyImage';
-import { FiShoppingCart, FiUser, FiLogOut, FiMenu, FiSun, FiMoon, FiPlus, FiUserPlus } from 'react-icons/fi';
-import { GiSpinningBlades } from 'react-icons/gi';
+import { FiShoppingCart, FiUser, FiLogOut, FiMenu, FiPlus, FiUserPlus } from 'react-icons/fi';
 
 const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, onCloseCart, authInitialView = 'login' }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user, logout } = useAuthStore();
   const cartCount = useCartStore((s) => s.cartCount);
-  const theme = useThemeStore((s) => s.theme);
-  const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
   // Balance luôn đọc từ useUserStore (single source of truth, có TTL cache).
   // Không đọc từ authStore.user vì balance đó là snapshot từ lúc login và không được refresh.
@@ -31,12 +28,6 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
   const spinCount = typeof profile?.spins === 'number' ? profile.spins : user?.spins;
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-
-  // Resolve theme — check DOM class as fallback when store hasn't rehydrated from localStorage yet.
-  // Zustand persist reads async, so on first render theme may still be null even though
-  // the blocking script in index.html already set the dark class on <html>.
-  const isDark =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
   // Fetch settings for logo
   const { data: settings } = useSettings();
@@ -64,29 +55,29 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
     navigate('/');
   };
 
-  // Header styles - always solid, themed colors
+  // Header luôn dùng palette tối của hero bên dưới, kể cả khi site ở theme sáng.
   // Không dùng backdrop-blur: blur trên header fixed làm main-thread tốn
   // rất nhiều mỗi frame (paintCompositeRender). Nền đặc + border là đủ.
   const getHeaderClasses = () => {
-    return 'fixed top-0 left-0 right-0 z-40 bg-white dark:bg-dark border-b border-slate-200 dark:border-slate-800';
+    return 'sticky top-0 z-40 pl-header border-b py-2';
   };
 
-  // Text/icon color helpers for header - themed colors
+  // Text/icon color helpers for header - light on dark
   const iconColor = () => {
-    return isDark ? 'text-slate-300' : 'text-slate-700';
+    return 'text-slate-300';
   };
 
   const hoverBg = () => {
-    return isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100';
+    return 'hover:bg-white/5 hover:text-white';
   };
 
   const navLinkColor = (isActive) => {
-    if (isActive) return 'text-primary';
-    return isDark ? 'text-slate-300 hover:text-white' : 'text-slate-700 hover:text-slate-900';
+    if (isActive) return 'text-[#d9f54a]';
+    return 'text-slate-300 hover:text-white';
   };
 
   const mobileLinkColor = () => {
-    return isDark ? 'text-slate-300 hover:bg-slate-800 hover:text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900';
+    return 'text-slate-300 hover:bg-white/5 hover:text-white';
   };
 
   return (
@@ -152,22 +143,22 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
                   </svg>
                 </button>
                 
-                <div className="absolute left-0 top-full mt-1 w-56 bg-white dark:bg-dark-light border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                <div className="absolute left-0 top-full mt-1 w-56 bg-[#0b1220] border border-slate-700/70 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
                   <Link
                     to="/guide"
-                    className="block px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors rounded-t-lg"
+                    className="block px-4 py-2.5 text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors rounded-t-lg"
                   >
                     Hướng dẫn mua hàng
                   </Link>
                   <Link
                     to="/account-security"
-                    className="block px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+                    className="block px-4 py-2.5 text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
                   >
                     Bảo mật tài khoản
                   </Link>
                   <Link
                     to="/faq"
-                    className="block px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors rounded-b-lg"
+                    className="block px-4 py-2.5 text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors rounded-b-lg"
                   >
                     Câu hỏi thường gặp
                   </Link>
@@ -187,10 +178,10 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
             <div className="flex items-center space-x-2">
               {/* Balance Display - Only for authenticated users */}
               {isAuthenticated && (
-                <div className="hidden sm:flex items-center bg-gradient-to-r from-primary/10 to-primary/5 dark:from-primary/20 dark:to-primary/10 rounded-lg px-3 py-1.5 border border-primary/20">
+                <div className="hidden sm:flex items-center bg-white/5 rounded-lg px-3 py-1.5 border border-white/10">
                   <div className="flex flex-col items-end mr-2">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">Số dư</span>
-                    <span className="text-xs font-bold text-primary leading-tight">
+                    <span className="text-[10px] text-slate-400 leading-tight">Số dư</span>
+                    <span className="text-xs font-bold text-primary-light leading-tight">
                       {(balance ?? 0).toLocaleString('vi-VN')}đ
                     </span>
                   </div>
@@ -207,26 +198,12 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
 
               {/* Spin Count Badge - Only show if user has spins */}
               {isAuthenticated && (spinCount || 0) > 0 && (
-                <div className="hidden sm:flex items-center bg-red-500/10 dark:bg-red-500/20 rounded-lg px-3 py-1.5 border border-red-500/30">
-                  <span className="text-xs text-red-600 dark:text-red-400 font-semibold">
+                <div className="hidden sm:flex items-center bg-red-500/15 rounded-lg px-3 py-1.5 border border-red-500/30">
+                  <span className="text-xs text-red-300 font-semibold">
                     {spinCount} lượt quay
                   </span>
                 </div>
               )}
-
-              {/* Theme Toggle */}
-              {/* <button
-                onClick={toggleTheme}
-                className={`p-2 rounded-lg transition-colors ${hoverBg()}`}
-                aria-label="Toggle theme"
-                title={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
-              >
-                {isDark ? (
-                  <FiSun className={`w-5 h-5 ${iconColor()}`} />
-                ) : (
-                  <FiMoon className={`w-5 h-5 ${iconColor()}`} />
-                )}
-              </button> */}
 
               {/* Cart - Always visible */}
               <button
@@ -261,17 +238,17 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
                         className="fixed inset-0 z-10"
                         onClick={() => setShowUserMenu(false)}
                       ></div>
-                      <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-dark-light border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20">
+                      <div className="absolute right-0 top-full mt-2 w-48 bg-[#0b1220] border border-slate-700/70 rounded-lg shadow-xl z-20">
                         <Link
                           to="/profile"
-                          className="block px-4 py-3 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+                          className="block px-4 py-3 text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
                           Tài khoản
                         </Link>
                         <Link
                           to="/spin"
-                          className="block px-4 py-3 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center justify-between"
+                          className="block px-4 py-3 text-slate-300 hover:bg-white/5 hover:text-white transition-colors flex items-center justify-between"
                           onClick={() => setShowUserMenu(false)}
                         >
                           <span className="flex items-center gap-2">
@@ -286,14 +263,14 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
                         </Link>
                         <Link
                           to="/profile?view=orders"
-                          className="block px-4 py-3 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+                          className="block px-4 py-3 text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
                           Đơn hàng
                         </Link>
                         <button
                           onClick={handleLogout}
-                          className="w-full text-left px-4 py-3 text-red-500 dark:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center space-x-2"
+                          className="w-full text-left px-4 py-3 text-red-400 hover:bg-white/5 transition-colors flex items-center space-x-2"
                         >
                           <FiLogOut />
                           <span>Đăng xuất</span>
@@ -307,18 +284,14 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
                 <div className="flex items-center space-x-2">
                   <button
                     onClick={() => onOpenAuth('login')}
-                    className={`hidden sm:block px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      isDark
-                        ? 'bg-slate-700 text-white hover:bg-slate-600'
-                        : 'bg-slate-200 text-slate-900 hover:bg-slate-300'
-                    }`}
+                    className="hidden sm:block px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-white/10 text-slate-100 hover:bg-white/15"
                   >
                     Đăng nhập
                   </button>
                   <button
                     onClick={() => onOpenAuth('register')}
                     aria-label="Đăng ký"
-                    className="px-3 py-2 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary-dark transition-colors flex items-center gap-2"
+                    className="px-3 py-2 rounded-lg text-sm font-medium bg-[#d9f54a] text-[#0b1108] hover:bg-[#c8e83f] transition-colors flex items-center gap-2"
                   >
                     <FiUserPlus className="w-4 h-4 sm:w-5 sm:h-5" />
                     <span className="hidden sm:inline">Đăng ký</span>
@@ -341,14 +314,14 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
 
           {/* Mobile Menu */}
           {showMobileMenu && (
-            <div id="mobile-menu" className="md:hidden py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-dark">
+            <div id="mobile-menu" className="md:hidden py-4 border-t border-slate-800/70 bg-[#070b12]">
               {/* Balance Display - Mobile */}
               {isAuthenticated && (
                 <div className="px-4 mb-4">
-                  <div className="flex items-center justify-between bg-gradient-to-r from-primary/10 to-primary/5 dark:from-primary/20 dark:to-primary/10 rounded-lg px-4 py-3 border border-primary/20">
+                  <div className="flex items-center justify-between bg-white/5 rounded-lg px-4 py-3 border border-white/10">
                     <div>
-                      <span className="text-xs text-slate-500 dark:text-slate-400 block">Số dư hiện tại</span>
-                      <span className="text-lg font-bold text-primary">
+                      <span className="text-xs text-slate-400 block">Số dư hiện tại</span>
+                      <span className="text-lg font-bold text-primary-light">
                         {(balance ?? 0).toLocaleString('vi-VN')}đ
                       </span>
                     </div>
@@ -391,7 +364,7 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
 
                 {/* Hướng dẫn Section - Mobile */}
                 <div className="px-4 py-2">
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
                     Hướng dẫn
                   </p>
                   <div className="flex flex-col space-y-2 pl-2">

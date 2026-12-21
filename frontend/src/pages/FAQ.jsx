@@ -149,7 +149,7 @@ const FAQ = () => {
         description="Tìm câu trả lời cho các câu hỏi thường gặp về đăng ký, thanh toán, mua hàng và chính sách tại Shopphamlong."
       />
 
-      <div className="min-h-screen bg-white dark:bg-dark pt-20 pb-12">
+      <div className="min-h-screen bg-white dark:bg-dark pb-12">
         <div className="container-custom">
           {/* Header */}
           <div className="text-center mb-12">
