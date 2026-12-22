@@ -6,12 +6,12 @@ import { useSettingsStore } from '../store/data/settingsStore';
 import DepositLimitNotice from './DepositLimitNotice';
 
 const CARD_TYPES = [
-  { value: 'garena', label: 'Garena' },
+  { value: 'garena', label: 'Garena', fast: true },
   { value: 'viettel', label: 'Viettel' },
 ];
 
-// Loại thẻ được ghim cố định: nạp thẻ cào mặc định dùng Garena.
-const PINNED_CARD_TYPE = 'garena';
+// Garena được ưu tiên chọn sẵn, nhưng người dùng vẫn đổi được sang Viettel.
+const DEFAULT_CARD_TYPE = 'garena';
 
 const AMOUNTS = [
   { value: 0, label: 'Chọn mệnh giá', disabled: true },
@@ -32,7 +32,7 @@ export default function CardDepositPanel() {
   const settings = useSettingsStore((s) => s.settings);
   const fetchSettings = useSettingsStore((s) => s.fetchSettings);
 
-  const [cardType] = useState(PINNED_CARD_TYPE);
+  const [cardType, setCardType] = useState(DEFAULT_CARD_TYPE);
   const [amount, setAmount] = useState(0);
   const [cardSerial, setCardSerial] = useState('');
   const [cardCode, setCardCode] = useState('');
@@ -93,6 +93,7 @@ export default function CardDepositPanel() {
       );
 
       // Reset form
+      setCardType(DEFAULT_CARD_TYPE);
       setAmount(0);
       setCardSerial('');
       setCardCode('');
@@ -168,19 +169,28 @@ export default function CardDepositPanel() {
           {/* Số lệnh nạp đang chờ duyệt + giới hạn chống spam */}
           <DepositLimitNotice showIpHint />
 
-          {/* Card Type - ghim cố định Garena */}
+          {/* Card Type - chọn được, mặc định ưu tiên Garena */}
           <div>
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Loại thẻ <span className="text-red-500">*</span>
             </label>
-            <div className="w-full px-4 py-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 flex items-center justify-between">
-              <span className="font-semibold">
-                {CARD_TYPES.find((t) => t.value === PINNED_CARD_TYPE)?.label}
-              </span>
-              <span className="text-xs font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
-                Mặc định
-              </span>
-            </div>
+            <select
+              value={cardType}
+              onChange={(e) => setCardType(e.target.value)}
+              className="w-full px-4 py-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+            >
+              {CARD_TYPES.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}{type.fast ? ' - Xử lý nhanh' : ''}
+                </option>
+              ))}
+            </select>
+            {CARD_TYPES.find((t) => t.value === cardType)?.fast && (
+              <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-md">
+                <FiCheck className="w-3.5 h-3.5" />
+                Garena được ưu tiên - xử lý nhanh
+              </p>
+            )}
           </div>
 
           {/* Amount Select */}
