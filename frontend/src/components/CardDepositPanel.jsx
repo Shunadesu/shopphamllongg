@@ -6,10 +6,12 @@ import { useSettingsStore } from '../store/data/settingsStore';
 import DepositLimitNotice from './DepositLimitNotice';
 
 const CARD_TYPES = [
-  { value: '', label: 'Chọn loại thẻ', disabled: true },
   { value: 'garena', label: 'Garena' },
   { value: 'viettel', label: 'Viettel' },
 ];
+
+// Loại thẻ được ghim cố định: nạp thẻ cào mặc định dùng Garena.
+const PINNED_CARD_TYPE = 'garena';
 
 const AMOUNTS = [
   { value: 0, label: 'Chọn mệnh giá', disabled: true },
@@ -30,7 +32,7 @@ export default function CardDepositPanel() {
   const settings = useSettingsStore((s) => s.settings);
   const fetchSettings = useSettingsStore((s) => s.fetchSettings);
 
-  const [cardType, setCardType] = useState('');
+  const [cardType] = useState(PINNED_CARD_TYPE);
   const [amount, setAmount] = useState(0);
   const [cardSerial, setCardSerial] = useState('');
   const [cardCode, setCardCode] = useState('');
@@ -62,10 +64,6 @@ export default function CardDepositPanel() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!cardType) {
-      toast.error('Vui lòng chọn loại thẻ');
-      return;
-    }
     if (!amount || amount === 0) {
       toast.error('Vui lòng chọn mệnh giá');
       return;
@@ -95,7 +93,6 @@ export default function CardDepositPanel() {
       );
 
       // Reset form
-      setCardType('');
       setAmount(0);
       setCardSerial('');
       setCardCode('');
@@ -171,22 +168,19 @@ export default function CardDepositPanel() {
           {/* Số lệnh nạp đang chờ duyệt + giới hạn chống spam */}
           <DepositLimitNotice showIpHint />
 
-          {/* Card Type Select */}
+          {/* Card Type - ghim cố định Garena */}
           <div>
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
               Loại thẻ <span className="text-red-500">*</span>
             </label>
-            <select
-              value={cardType}
-              onChange={(e) => setCardType(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
-            >
-              {CARD_TYPES.map((type) => (
-                <option key={type.value} value={type.value} disabled={type.disabled}>
-                  {type.label}
-                </option>
-              ))}
-            </select>
+            <div className="w-full px-4 py-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 flex items-center justify-between">
+              <span className="font-semibold">
+                {CARD_TYPES.find((t) => t.value === PINNED_CARD_TYPE)?.label}
+              </span>
+              <span className="text-xs font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md">
+                Mặc định
+              </span>
+            </div>
           </div>
 
           {/* Amount Select */}
