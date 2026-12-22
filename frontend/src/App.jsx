@@ -11,7 +11,6 @@ import SEOHead from './components/SEOHead';
 import Loading from './components/Loading';
 import { useThemeStore } from './store/themeStore';
 import { useSettingsStore } from './store/data/settingsStore';
-import { useCartStore } from './store/cartStore';
 import { getImageUrl, getResponsiveImageUrl } from './utils/api';
 import { syncCacheVersion, stripCacheBustParam } from './utils/cacheVersion';
 import { takePendingAuthRedirect } from './utils/pendingAuthRedirect';
@@ -25,8 +24,6 @@ import { initAnalytics, trackRouteChange } from './utils/analytics';
 const Home = lazy(() => import('./pages/Home'));
 const Shop = lazy(() => import('./pages/Shop'));
 const AccountDetail = lazy(() => import('./pages/AccountDetail'));
-const Cart = lazy(() => import('./pages/Cart'));
-const Checkout = lazy(() => import('./pages/Checkout'));
 const Profile = lazy(() => import('./pages/Profile'));
 const SpinWheel = lazy(() => import('./pages/SpinWheel'));
 const SpinHistory = lazy(() => import('./pages/SpinHistory'));
@@ -332,18 +329,15 @@ function App() {
 
   // Drawer state
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [isCartOpen, setIsCartOpen] = useState(false);
   const [authInitialView, setAuthInitialView] = useState('login');
 
   // Warm cache for hot data on mount (silent on error).
   // settings/socialLinks/sliders/notifications persist via localStorage so F5 stays instant.
-  // cart is fetched fresh on mount and on auth changes.
   useEffect(() => {
     useSettingsStore.getState().fetchSettings(true).catch(() => {});
     useSettingsStore.getState().fetchSocialLinks().catch(() => {});
     useSettingsStore.getState().fetchSliders().catch(() => {});
     useSettingsStore.getState().fetchNotifications().catch(() => {});
-    useCartStore.getState().fetchCart().catch(() => {});
   }, []);
 
   // ── Frontend cache version sync ──────────────────────────────────────────
@@ -415,14 +409,6 @@ function App() {
     setIsAuthOpen(false);
   }, []);
 
-  const handleOpenCart = useCallback(() => {
-    setIsCartOpen(true);
-  }, []);
-
-  const handleCloseCart = useCallback(() => {
-    setIsCartOpen(false);
-  }, []);
-
   // Listen for openAuthDrawer event (from ProtectedRoute)
   useEffect(() => {
     const handleOpenAuthDrawer = (e) => {
@@ -465,11 +451,8 @@ function App() {
       <DepositTicker />
       <Header
         onOpenAuth={handleOpenAuth}
-        onOpenCart={handleOpenCart}
         isAuthOpen={isAuthOpen}
-        isCartOpen={isCartOpen}
         onCloseAuth={handleCloseAuth}
-        onCloseCart={handleCloseCart}
         authInitialView={authInitialView}
       />
 
@@ -487,9 +470,6 @@ function App() {
           <Route path="/shop/:categorySlug" element={<Shop />} />
           <Route path="/account/:id" element={<AccountDetail onOpenAuth={handleOpenAuth} />} />
 
-          {/* Cart - Public (no auth required to add/view cart) */}
-          <Route path="/cart" element={<Cart onOpenAuth={handleOpenAuth} />} />
-
           {/* Info Pages */}
           <Route path="/guide" element={<Guide />} />
           <Route path="/privacy" element={<Privacy />} />
@@ -498,14 +478,6 @@ function App() {
           <Route path="/account-security" element={<AccountSecurity />} />
 
           {/* Protected Routes */}
-          <Route
-            path="/checkout"
-            element={
-              <ProtectedRoute>
-                <Checkout />
-              </ProtectedRoute>
-            }
-          />
           <Route
             path="/profile"
             element={

@@ -86,10 +86,13 @@ router.get('/', async (req, res) => {
     }
 
     if (search) {
+      const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(escaped, 'i');
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { rank: { $regex: search, $options: 'i' } }
+        { code: rx },
+        { title: rx },
+        { description: rx },
+        { rank: rx }
       ];
     }
 

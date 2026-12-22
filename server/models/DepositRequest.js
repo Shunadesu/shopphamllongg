@@ -45,7 +45,7 @@ const depositRequestSchema = new mongoose.Schema({
   // Card deposit fields
   cardType: {
     type: String,
-    enum: ['viettel', 'mobifone', 'vinaphone'],
+    enum: ['garena', 'viettel'],
     required: function() { return this.depositMethod === 'card'; }
   },
   cardSerial: {

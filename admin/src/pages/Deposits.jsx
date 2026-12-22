@@ -106,9 +106,8 @@ export default function Deposits() {
 
   const getCardTypeName = (cardType) => {
     const cardTypeMap = {
+      garena: { name: 'Garena', color: 'text-orange-400' },
       viettel: { name: 'Viettel', color: 'text-red-400' },
-      mobifone: { name: 'Mobifone', color: 'text-blue-400' },
-      vinaphone: { name: 'Vinaphone', color: 'text-purple-400' },
     };
     return cardTypeMap[cardType] || { name: cardType, color: 'text-slate-400' };
   };

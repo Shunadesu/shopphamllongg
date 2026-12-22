@@ -7,7 +7,7 @@ export default function CardDeposit() {
     <>
       <Helmet>
         <title>Nạp thẻ cào - Shop Nick Game</title>
-        <meta name="description" content="Nạp tiền bằng thẻ cào Viettel, Mobifone, Vinaphone" />
+        <meta name="description" content="Nạp tiền bằng thẻ cào Garena, Viettel" />
       </Helmet>
 
       <div className="min-h-screen pb-12 bg-light dark:bg-dark">

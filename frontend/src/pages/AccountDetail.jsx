@@ -1,11 +1,10 @@
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
 import { useUserStore } from '../store/data/userStore';
 import { useOrderStore } from '../store/data/orderStore';
-import { useCartStore } from '../store/cartStore';
 import { useAccountDetail, useAccountList, useUserProfile } from '../hooks';
-import { FiShoppingCart, FiImage, FiChevronDown, FiChevronUp, FiZoomIn, FiX } from 'react-icons/fi';
+import { FiImage, FiChevronDown, FiChevronUp, FiZoomIn, FiX } from 'react-icons/fi';
 import { useState, useEffect, useMemo } from 'react';
 import SEOHead from '../components/SEOHead';
 import { useAccountDetailStore } from '../store/data/accountDetailStore';
@@ -28,13 +27,12 @@ const resolveUrl = (img) => {
 const AccountDetail = ({ onOpenAuth }) => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuthStore();
   const { data: userData } = useUserProfile();
-  const incrementCart = useCartStore((s) => s.incrementCart);
   const [selectedImage, setSelectedImage] = useState(0);
   const [galleryOpen, setGalleryOpen] = useState(true);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [addToCartPending, setAddToCartPending] = useState(false);
   const [showBuyNowModal, setShowBuyNowModal] = useState(false);
   const [buyingNow, setBuyingNow] = useState(false);
 
@@ -55,6 +53,17 @@ const AccountDetail = ({ onOpenAuth }) => {
     };
   }, [lightboxOpen]);
 
+  // Sau khi khách đăng nhập từ luồng "Mua ngay", authStore đưa về
+  // /account/:id?buy=1 → tự mở hộp thoại xác nhận mua rồi dọn query param.
+  useEffect(() => {
+    if (!isAuthenticated || !account || account.status !== 'available') return;
+    if (searchParams.get('buy') !== '1') return;
+    setShowBuyNowModal(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('buy');
+    setSearchParams(next, { replace: true });
+  }, [isAuthenticated, account, searchParams, setSearchParams]);
+
   // ─── Related / Random Accounts ───────────────────────────
 
   const relatedAccounts = useMemo(() => {
@@ -68,38 +77,11 @@ const AccountDetail = ({ onOpenAuth }) => {
     return all.slice(0, 4);
   }, [allRelated, account?._id]);
 
-  const handleAddToCart = async () => {
-    if (account.status !== 'available') {
-      toast.error('Tài khoản không còn khả dụng');
-      return;
-    }
-    setAddToCartPending(true);
-    try {
-      if (isAuthenticated) {
-        await useCartStore.getState().addToCartAdd(id);
-      } else {
-        // Guest: pass full account object for local storage
-        await useCartStore.getState().addToCart(account);
-      }
-      incrementCart();
-      toast.success('Đã thêm vào giỏ hàng');
-    } catch (error) {
-      if (error?.__skipped || error.response?.status === 401) {
-        toast.error('Vui lòng đăng nhập để thêm vào giỏ hàng');
-        onOpenAuth?.('login');
-      } else {
-        toast.error(error.response?.data?.message || 'Không thể thêm vào giỏ hàng');
-      }
-    } finally {
-      setAddToCartPending(false);
-    }
-  };
-
   const handleBuyNow = () => {
     if (!isAuthenticated) {
       toast.error('Vui lòng đăng nhập để mua');
-      onOpenAuth?.('login');
       sessionStorage.setItem('buyNowAccount', JSON.stringify({ accountId: id }));
+      onOpenAuth?.('login');
       return;
     }
     if (account.status !== 'available') {
@@ -155,7 +137,7 @@ const AccountDetail = ({ onOpenAuth }) => {
 
   if (!account) {
     return (
-      <div className="min-h-screen pb-4 flex items-center justify-center">
+      <div className="min-h-screen py-4 flex items-center justify-center">
         <p className="text-slate-500 dark:text-slate-400 text-sm">Không tìm thấy tài khoản</p>
       </div>
     );
@@ -171,7 +153,7 @@ const AccountDetail = ({ onOpenAuth }) => {
     : null;
 
   return (
-    <div className="min-h-screen pb-4">
+    <div className="min-h-screen py-4">
       {/* Per-account SEO. ogImage must be an absolute URL or social
           crawlers (Facebook, Twitter) won't pick it up. getImageUrl() handles
           both dev (relative) and prod (full URL) automatically. */}
@@ -381,27 +363,13 @@ const AccountDetail = ({ onOpenAuth }) => {
             {/* Actions */}
             <div className="flex gap-2 mt-auto pt-2">
               {account.status === 'available' ? (
-                <>
-                  <button
-                    onClick={handleAddToCart}
-                    disabled={addToCartPending}
-                    className="btn-secondary flex-1 flex items-center justify-center gap-2 py-3 text-sm"
-                  >
-                    <FiShoppingCart className="w-4 h-4" />
-                    <span>
-                      {addToCartPending
-                        ? 'Đang xử lý...'
-                        : 'Thêm vào giỏ hàng'}
-                    </span>
-                  </button>
-                  <button
-                    onClick={handleBuyNow}
-                    disabled={addToCartPending}
-                    className="btn-primary flex-1 flex items-center justify-center gap-2 py-3 text-sm font-semibold"
-                  >
-                    Mua ngay
-                  </button>
-                </>
+                <button
+                  onClick={handleBuyNow}
+                  disabled={buyingNow}
+                  className="btn-primary w-full flex items-center justify-center gap-2 py-3 text-sm font-semibold"
+                >
+                  Mua ngay
+                </button>
               ) : (
                 <button
                   disabled

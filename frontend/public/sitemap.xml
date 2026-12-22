@@ -33,13 +33,6 @@
     <changefreq>monthly</changefreq>
   </url>
   
-  <!-- Giỏ hàng -->
-  <url>
-    <loc>https://phamlongfco.com/cart</loc>
-    <lastmod>2026-09-29</lastmod>
-    <priority>0.6</priority>
-    <changefreq>weekly</changefreq>
-  </url>
   
   <!-- Nạp tiền -->
   <url>

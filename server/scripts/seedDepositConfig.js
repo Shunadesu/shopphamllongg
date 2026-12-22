@@ -3,9 +3,8 @@
  *
  * Chạy 1 lần sau khi deploy để chèn các key mặc định:
  *   - card_enabled        = "true"
+ *   - card_rate_garena    = "80"
  *   - card_rate_viettel   = "80"
- *   - card_rate_mobifone  = "75"
- *   - card_rate_vinaphone = "75"
  *
  * Cách dùng:
  *   npm run seed:deposit-config
@@ -34,22 +33,16 @@ const DEFAULTS = [
     description: 'Bật/tắt tính năng nạp thẻ cào',
   },
   {
+    key: 'card_rate_garena',
+    value: '80',
+    type: 'number',
+    description: 'Tỷ lệ quy đổi thẻ Garena (%) — user nhận được = mệnh giá * value / 100',
+  },
+  {
     key: 'card_rate_viettel',
     value: '80',
     type: 'number',
     description: 'Tỷ lệ quy đổi thẻ Viettel (%) — user nhận được = mệnh giá * value / 100',
-  },
-  {
-    key: 'card_rate_mobifone',
-    value: '75',
-    type: 'number',
-    description: 'Tỷ lệ quy đổi thẻ Mobifone (%) — user nhận được = mệnh giá * value / 100',
-  },
-  {
-    key: 'card_rate_vinaphone',
-    value: '75',
-    type: 'number',
-    description: 'Tỷ lệ quy đổi thẻ Vinaphone (%) — user nhận được = mệnh giá * value / 100',
   },
 ];
 

@@ -8,7 +8,7 @@ import { useSettingsStore } from '../store/data/settingsStore';
 //   2. Admin Settings   (saved via /admin → /api/settings → useSettingsStore)
 //   3. Hardcoded fallback (only for fields the admin never set)
 //
-// Before this change, every page (Home, Shop, Cart, Checkout, Profile) was
+// Before this change, every page (Home, Shop, Profile) was
 // overriding the SEOHead with hardcoded strings, which meant whatever the
 // admin saved in Settings → SEO never reached the user's tab title / meta tags.
 // Now SEOHead reads from useSettingsStore directly, so admin SEO flows all

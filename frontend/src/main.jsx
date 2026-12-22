@@ -7,6 +7,10 @@ import App from './App.jsx';
 import './index.css';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { useThemeStore } from './store/themeStore';
+import { initDevToolsGuard } from './utils/devtoolsGuard';
+
+// Chặn DevTools ở production (DEV vẫn mở bình thường để phát triển).
+initDevToolsGuard();
 
 // Subscribe theme store changes to re-render this component (Toaster)
 // This lets toast colors update when user toggles theme.

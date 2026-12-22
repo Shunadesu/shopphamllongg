@@ -26,12 +26,12 @@ const Guide = () => {
     {
       number: 2,
       icon: FiShoppingCart,
-      title: 'Thêm vào giỏ hàng',
-      description: 'Thêm các tài khoản yêu thích vào giỏ hàng hoặc mua ngay để thanh toán nhanh chóng.',
+      title: 'Chọn tài khoản',
+      description: 'Xem chi tiết tài khoản yêu thích rồi nhấn "Mua ngay" để tiến hành thanh toán.',
       details: [
-        'Nhấn "Thêm vào giỏ" để mua nhiều tài khoản cùng lúc',
-        'Chọn "Mua ngay" để thanh toán trực tiếp',
-        'Kiểm tra giỏ hàng trước khi thanh toán'
+        'Xem thông tin chi tiết và hình ảnh tài khoản',
+        'Kiểm tra giá, đội hình và BP trước khi mua',
+        'Nhấn "Mua ngay" để mở hộp thoại xác nhận'
       ]
     },
     {

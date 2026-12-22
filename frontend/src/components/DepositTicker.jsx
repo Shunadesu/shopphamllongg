@@ -1,22 +1,29 @@
 import { useState, useEffect } from 'react';
 import { FiPhone, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { useSettings } from '../hooks/useSettings';
+import { useRecentActivity } from '../hooks/useRecentActivity';
 
 /**
- * Dải thông báo "nạp tiền thành công" nằm trên Header, trôi lên theo trang khi cuộn.
+ * Dải thông báo giao dịch nằm trên Header, trôi lên theo trang khi cuộn.
  *
- * Dữ liệu là mock tĩnh (không gọi API) — chỉ để hiển thị cho sinh động.
- * Mỗi thông báo tự xoay sau ~4 giây, hoặc chuyển tay bằng nút ‹ ›.
+ * Ưu tiên dữ liệu thật từ /api/activity/recent (lệnh nạp đã duyệt + tài khoản
+ * FCO đã bán). Khi chưa có dữ liệu hoặc API lỗi, dùng dữ liệu mẫu để dải
+ * thông báo vẫn sinh động. Mỗi thông báo tự xoay sau ~4 giây hoặc chuyển tay
+ * bằng nút ‹ ›.
  */
-const MOCK_DEPOSITS = [
-  { name: 'hoan***01', amount: 200000 },
-  { name: 'minh***88', amount: 500000 },
-  { name: 'linh***22', amount: 100000 },
-  { name: 'tuan***17', amount: 1000000 },
-  { name: 'phuc***09', amount: 300000 },
-  { name: 'anh***54', amount: 50000 },
-  { name: 'ngoc***76', amount: 2000000 },
-  { name: 'dung***33', amount: 150000 },
+const FALLBACK_ITEMS = [
+  { type: 'deposit', name: 'hoan***01', amount: 200000 },
+  { type: 'purchase', name: 'minh***88', accountTitle: 'Team MU 48b TỶ' },
+  { type: 'deposit', name: 'linh***22', amount: 100000 },
+  { type: 'purchase', name: 'tuan***17', accountTitle: 'ACC 68 TỶ BP TRẮNG' },
+  { type: 'deposit', name: 'tuan***17', amount: 1000000 },
+  { type: 'purchase', name: 'phuc***09', accountTitle: '1V TCSS ( Miniface )' },
+  { type: 'deposit', name: 'phuc***09', amount: 300000 },
+  { type: 'purchase', name: 'anh***54', accountTitle: 'ACC 2640 FC' },
+  { type: 'deposit', name: 'anh***54', amount: 50000 },
+  { type: 'deposit', name: 'ngoc***76', amount: 2000000 },
+  { type: 'purchase', name: 'ngoc***76', accountTitle: '1V BI LẮC T12' },
+  { type: 'deposit', name: 'dung***33', amount: 150000 },
 ];
 
 const ROTATE_INTERVAL_MS = 4000;
@@ -24,21 +31,32 @@ const ROTATE_INTERVAL_MS = 4000;
 const formatCurrency = (amount) =>
   new Intl.NumberFormat('vi-VN').format(Number(amount) || 0) + 'đ';
 
+const formatMessage = (item) => {
+  const name = item?.name || 'khách hàng';
+  if (item?.type === 'purchase') {
+    return `${name} đã mua tài khoản FCO "${item.accountTitle || 'FCO'}" thành công`;
+  }
+  return `${name} đã nạp ${formatCurrency(item?.amount)} thành công`;
+};
+
 const DepositTicker = () => {
   const { data: settings } = useSettings();
+  const recentActivity = useRecentActivity();
+  const items = recentActivity.length > 0 ? recentActivity : FALLBACK_ITEMS;
   const [index, setIndex] = useState(0);
-  const total = MOCK_DEPOSITS.length;
+  const total = items.length;
 
   useEffect(() => {
-    if (total <= 1) return;
+    if (total <= 1) return undefined;
     const timer = setInterval(() => {
       setIndex((i) => (i + 1) % total);
     }, ROTATE_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [total, index]);
+  }, [total]);
 
-  const current = MOCK_DEPOSITS[index];
-  const message = `${current.name} đã nạp ${formatCurrency(current.amount)} thành công`;
+  const current = items[index % total];
+  const message = formatMessage(current);
+  const isPurchase = current?.type === 'purchase';
 
   const goPrev = () => setIndex((i) => (i - 1 + total) % total);
   const goNext = () => setIndex((i) => (i + 1) % total);
@@ -55,8 +73,11 @@ const DepositTicker = () => {
       <div className="container-custom h-full flex items-center justify-between gap-2">
         {/* Trái: chấm nhấp nháy + thông báo xoay + nút chuyển */}
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse shrink-0" aria-hidden="true" />
-          <span className="text-xs truncate" aria-live="polite">
+          <span
+            className={`w-2 h-2 rounded-full animate-pulse shrink-0 ${isPurchase ? 'bg-sky-400' : 'bg-green-500'}`}
+            aria-hidden="true"
+          />
+          <span className="text-xs truncate" title={message} aria-live="polite">
             {message}
           </span>
           <span className="flex items-center gap-0.5 shrink-0">

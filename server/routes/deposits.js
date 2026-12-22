@@ -59,11 +59,11 @@ import { getClientIp, maskIp } from '../utils/clientIp.js';
 import { sendDepositNotification } from '../services/telegramBot.js';
 
 // === Card exchange rates ===
+// Chỉ hỗ trợ 2 loại thẻ: Garena và Viettel.
 // Default fallback nếu admin chưa cấu hình trong SiteSetting.
 const DEFAULT_CARD_RATES = {
+  garena: 80,
   viettel: 80,
-  mobifone: 75,
-  vinaphone: 75,
 };
 
 // Cache in-memory 30s để khỏi query DB mỗi request.
@@ -76,15 +76,14 @@ async function getCardRates() {
   }
   try {
     const docs = await SiteSetting.find({
-      key: { $in: ['card_rate_viettel', 'card_rate_mobifone', 'card_rate_vinaphone'] },
+      key: { $in: ['card_rate_garena', 'card_rate_viettel'] },
     }).select('key value').lean();
     const out = { ...DEFAULT_CARD_RATES };
     for (const d of docs) {
       const n = parseInt(d.value, 10);
       if (Number.isFinite(n) && n >= 0 && n <= 100) {
-        if (d.key === 'card_rate_viettel') out.viettel = n;
-        else if (d.key === 'card_rate_mobifone') out.mobifone = n;
-        else if (d.key === 'card_rate_vinaphone') out.vinaphone = n;
+        if (d.key === 'card_rate_garena') out.garena = n;
+        else if (d.key === 'card_rate_viettel') out.viettel = n;
       }
     }
     _rateCache = { ts: Date.now(), values: out };
@@ -171,7 +170,7 @@ router.post('/request', auth, depositCreateLimiter, depositIpLimit, async (req, 
   }
 });
 
-// Card deposit request - nạp bằng thẻ cào điện thoại
+// Card deposit request - nạp bằng thẻ Garena / Viettel
 router.post('/card-request', auth, depositCreateLimiter, depositIpLimit, async (req, res) => {
   try {
     const { amount, cardType, cardSerial, cardCode } = req.body;
@@ -181,8 +180,8 @@ router.post('/card-request', auth, depositCreateLimiter, depositIpLimit, async (
       return res.status(400).json({ message: 'Số tiền nạp tối thiểu là 10,000đ' });
     }
 
-    if (!cardType || !['viettel', 'mobifone', 'vinaphone'].includes(cardType)) {
-      return res.status(400).json({ message: 'Loại thẻ không hợp lệ' });
+    if (!cardType || !['garena', 'viettel'].includes(cardType)) {
+      return res.status(400).json({ message: 'Chỉ hỗ trợ thẻ Garena và Viettel' });
     }
 
     if (!cardSerial || cardSerial.trim().length < 10) {

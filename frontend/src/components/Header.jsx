@@ -1,25 +1,22 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useAuthStore } from '../store/authStore';
-import { useCartStore } from '../store/cartStore';
 import { useSettings } from '../hooks/useSettings';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { useUserStore } from '../store/data/userStore';
 import { useProtectedNavigate } from '../hooks/useProtectedNavigate';
 import { getResponsiveImageUrl } from '../utils/api';
 import '../styles/heroPhamLong.css';
-// Drawers được lazy-load: chúng kéo theo framer-motion + react-hook-form
-// (~230 KB) chỉ cần khi user thực sự mở, không nên nằm trong main bundle.
+// Drawer được lazy-load: kéo framer-motion + react-hook-form (~230 KB)
+// chỉ cần khi user thực sự mở, không nên nằm trong main bundle.
 const AuthDrawer = lazy(() => import('./AuthDrawer'));
-const CartDrawer = lazy(() => import('./CartDrawer'));
 import LazyImage from './LazyImage';
-import { FiShoppingCart, FiUser, FiLogOut, FiMenu, FiPlus, FiUserPlus } from 'react-icons/fi';
+import { FiUser, FiLogOut, FiMenu, FiPlus, FiUserPlus } from 'react-icons/fi';
 
-const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, onCloseCart, authInitialView = 'login' }) => {
+const Header = ({ onOpenAuth, isAuthOpen, onCloseAuth, authInitialView = 'login' }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user, logout } = useAuthStore();
-  const cartCount = useCartStore((s) => s.cartCount);
 
   // Balance luôn đọc từ useUserStore (single source of truth, có TTL cache).
   // Không đọc từ authStore.user vì balance đó là snapshot từ lúc login và không được refresh.
@@ -59,7 +56,7 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
   // Không dùng backdrop-blur: blur trên header fixed làm main-thread tốn
   // rất nhiều mỗi frame (paintCompositeRender). Nền đặc + border là đủ.
   const getHeaderClasses = () => {
-    return 'sticky top-0 z-40 pl-header border-b py-2';
+    return 'sticky top-0 z-40 pl-header border-b';
   };
 
   // Text/icon color helpers for header - light on dark
@@ -204,20 +201,6 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
                   </span>
                 </div>
               )}
-
-              {/* Cart - Always visible */}
-              <button
-                onClick={onOpenCart}
-                aria-label="Giỏ hàng"
-                className={`relative p-2 rounded-lg transition-colors ${hoverBg()}`}
-              >
-                <FiShoppingCart className={`w-5 h-5 sm:w-6 sm:h-6 ${iconColor()}`} />
-                {cartCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-white text-xs rounded-full flex items-center justify-center">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
 
               {/* User Menu */}
               {isAuthenticated ? (
@@ -408,7 +391,6 @@ const Header = ({ onOpenAuth, onOpenCart, isAuthOpen, isCartOpen, onCloseAuth, o
       {/* Drawers */}
       <Suspense fallback={null}>
         <AuthDrawer isOpen={isAuthOpen} onClose={onCloseAuth} initialView={authInitialView} />
-        <CartDrawer isOpen={isCartOpen} onClose={onCloseCart} onOpenAuth={onOpenAuth} />
       </Suspense>
     </>
   );

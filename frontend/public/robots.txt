@@ -3,7 +3,6 @@ Allow: /
 Allow: /shop
 Allow: /shop/*
 Allow: /account/*
-Disallow: /checkout
 Disallow: /profile
 Disallow: /deposit
 Disallow: /profile/*

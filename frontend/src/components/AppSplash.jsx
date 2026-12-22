@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { useSettingsStore } from '../store/data/settingsStore';
-import { useCartStore } from '../store/cartStore';
 
 /**
  * Side-effectful component that drives the inline splash screen mounted in
@@ -15,7 +14,7 @@ import { useCartStore } from '../store/cartStore';
  *  - socialLinks loaded   -> 85%
  *  - sliders loaded       -> 88%
  *  - notifications loaded -> 92%
- *  - cart resolved        -> 100% + hide
+ *  - settings resolved    -> 100% + hide
  */
 export default function AppSplash() {
   // Read loading flags without subscribing to value props to avoid re-renders
@@ -23,10 +22,8 @@ export default function AppSplash() {
   const socialLoading = useSettingsStore((s) => s.loading.socialLinks);
   const slidersLoading = useSettingsStore((s) => s.loading.sliders);
   const notificationsLoading = useSettingsStore((s) => s.loading.notifications);
-  const cartLoading = useCartStore((s) => s.loading);
 
   const lastFetched = useSettingsStore((s) => s.lastFetched);
-  const cartLastFetched = useCartStore((s) => s.lastFetched);
 
   const hiddenRef = useRef(false);
 
@@ -42,8 +39,8 @@ export default function AppSplash() {
     if (lastFetched.sliders && !slidersLoading) setProgress(88);
     if (lastFetched.notifications && !notificationsLoading) setProgress(92);
 
-    // Cart resolved (either freshly fetched or persisted across F5)
-    if (!cartLoading) {
+    // Bootstrap data resolved → hoàn tất splash
+    if (!settingsLoading) {
       setProgress(100);
       if (!hiddenRef.current) {
         hiddenRef.current = true;
@@ -56,12 +53,10 @@ export default function AppSplash() {
     socialLoading,
     slidersLoading,
     notificationsLoading,
-    cartLoading,
     lastFetched.settings,
     lastFetched.socialLinks,
     lastFetched.sliders,
     lastFetched.notifications,
-    cartLastFetched,
   ]);
 
   return null;

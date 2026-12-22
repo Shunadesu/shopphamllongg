@@ -15,40 +15,32 @@ import { FormSkeleton } from '../components/SkeletonLoader';
 /**
  * Trang cấu hình tỷ lệ quy đổi cho nạp thẻ cào.
  *
- * Quản lý 4 SiteSetting keys:
+ * Quản lý 3 SiteSetting keys:
  *   - card_enabled          (boolean 'true' | 'false') — bật/tắt tính năng
- *   - card_rate_viettel     (number 0–100, %) — user nhận = mệnh giá * value / 100
- *   - card_rate_mobifone    (number 0–100, %)
- *   - card_rate_vinaphone   (number 0–100, %)
+ *   - card_rate_garena      (number 0–100, %) — user nhận = mệnh giá * value / 100
+ *   - card_rate_viettel     (number 0–100, %)
  *
  * Nạp ATM không cấu hình ở đây — luôn 1:1 (100%).
  */
 
 const DEFAULT_RATES = {
   card_enabled: 'true',
+  card_rate_garena: '80',
   card_rate_viettel: '80',
-  card_rate_mobifone: '75',
-  card_rate_vinaphone: '75',
 };
 
 const CARD_TYPES = [
+  {
+    key: 'card_rate_garena',
+    label: 'Garena',
+    color: 'text-orange-400',
+    bg: 'bg-orange-500/10 border-orange-500/30',
+  },
   {
     key: 'card_rate_viettel',
     label: 'Viettel',
     color: 'text-red-400',
     bg: 'bg-red-500/10 border-red-500/30',
-  },
-  {
-    key: 'card_rate_mobifone',
-    label: 'Mobifone',
-    color: 'text-blue-400',
-    bg: 'bg-blue-500/10 border-blue-500/30',
-  },
-  {
-    key: 'card_rate_vinaphone',
-    label: 'Vinaphone',
-    color: 'text-purple-400',
-    bg: 'bg-purple-500/10 border-purple-500/30',
   },
 ];
 
@@ -79,9 +71,8 @@ export default function DepositConfig() {
   // ── Form state ───────────────────────────────────────────────────────────
   const [cardEnabled, setCardEnabled] = useState(DEFAULT_RATES.card_enabled);
   const [rates, setRates] = useState({
+    card_rate_garena: DEFAULT_RATES.card_rate_garena,
     card_rate_viettel: DEFAULT_RATES.card_rate_viettel,
-    card_rate_mobifone: DEFAULT_RATES.card_rate_mobifone,
-    card_rate_vinaphone: DEFAULT_RATES.card_rate_vinaphone,
   });
 
   // Khởi tạo form từ settings khi load xong
@@ -89,21 +80,19 @@ export default function DepositConfig() {
     if (!settingsArr) return;
     setCardEnabled(settingsMap.card_enabled ?? DEFAULT_RATES.card_enabled);
     setRates({
+      card_rate_garena: settingsMap.card_rate_garena ?? DEFAULT_RATES.card_rate_garena,
       card_rate_viettel: settingsMap.card_rate_viettel ?? DEFAULT_RATES.card_rate_viettel,
-      card_rate_mobifone: settingsMap.card_rate_mobifone ?? DEFAULT_RATES.card_rate_mobifone,
-      card_rate_vinaphone: settingsMap.card_rate_vinaphone ?? DEFAULT_RATES.card_rate_vinaphone,
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsArr]);
 
-  // ── Mutation: lưu tất cả 4 key cùng lúc ─────────────────────────────────
+  // ── Mutation: lưu tất cả 3 key cùng lúc ─────────────────────────────────
   const saveMutation = useMutation({
     mutationFn: () =>
       api.put('/admin/settings', {
         card_enabled: cardEnabled,
+        card_rate_garena: String(parseInt(rates.card_rate_garena, 10) || 0),
         card_rate_viettel: String(parseInt(rates.card_rate_viettel, 10) || 0),
-        card_rate_mobifone: String(parseInt(rates.card_rate_mobifone, 10) || 0),
-        card_rate_vinaphone: String(parseInt(rates.card_rate_vinaphone, 10) || 0),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries(['admin-settings']);

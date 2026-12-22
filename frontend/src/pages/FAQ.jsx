@@ -65,11 +65,11 @@ const FAQ = () => {
       questions: [
         {
           q: 'Làm thế nào để mua tài khoản game?',
-          a: 'Bạn có thể duyệt danh mục, chọn tài khoản yêu thích, sau đó nhấn "Thêm vào giỏ" hoặc "Mua ngay". Đảm bảo bạn đã đăng nhập và có đủ số dư trong tài khoản. Sau khi thanh toán, thông tin tài khoản sẽ hiển thị ngay lập tức.'
+          a: 'Bạn có thể duyệt danh mục, chọn tài khoản yêu thích, sau đó nhấn "Mua ngay". Đảm bảo bạn đã đăng nhập và có đủ số dư trong tài khoản. Sau khi thanh toán, thông tin tài khoản sẽ hiển thị ngay lập tức.'
         },
         {
           q: 'Tôi có thể mua nhiều tài khoản cùng lúc không?',
-          a: 'Có, bạn có thể thêm nhiều tài khoản vào giỏ hàng và thanh toán một lần. Tuy nhiên, hãy đảm bảo số dư tài khoản của bạn đủ để thanh toán tổng giá trị đơn hàng.'
+          a: 'Hiện tại mỗi lần "Mua ngay" xử lý một tài khoản. Bạn có thể mua lần lượt nhiều tài khoản, miễn là số dư tài khoản đủ cho từng đơn hàng.'
         },
         {
           q: 'Tôi có thể hủy đơn hàng sau khi đã thanh toán không?',

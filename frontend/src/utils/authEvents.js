@@ -1,7 +1,7 @@
 // Event bus cho auth errors.
 //
 // Mục đích: cho phép `utils/api.js` báo "có lỗi 401" tới `store/authStore.js`
-// mà không tạo circular import (api.js → authStore → cartStore → api.js).
+// mà không tạo circular import (api.js → authStore → api.js).
 //
 // - `onAuthError(fn)`: đăng ký listener, trả về hàm unsubscribe.
 // - `emitAuthError()`: gọi tất cả listener đã đăng ký, lỗi trong từng

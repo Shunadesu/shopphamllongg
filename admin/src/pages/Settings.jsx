@@ -1122,7 +1122,6 @@ export default function Settings() {
             <ul className="text-sm text-slate-300 space-y-1 list-disc list-inside">
               <li>Cài đặt, banner, social link, thông báo (settings-storage)</li>
               <li>Thông tin ngân hàng & top depositor (deposit-storage)</li>
-              <li>Giỏ hàng trên giao diện (cart-storage)</li>
               <li>Phiên đăng nhập (auth-storage) — người dùng sẽ phải đăng nhập lại</li>
             </ul>
             <p className="text-xs text-slate-400 mt-3">

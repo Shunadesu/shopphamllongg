@@ -1127,9 +1127,8 @@ const DepositsSection = ({ onDeposit }) => {
                       {deposit.depositMethod === 'card' ? (
                         <div>
                           <p className="font-semibold capitalize">
+                            {deposit.cardType === 'garena' && <span className="text-orange-500">Garena</span>}
                             {deposit.cardType === 'viettel' && <span className="text-red-500">Viettel</span>}
-                            {deposit.cardType === 'mobifone' && <span className="text-blue-500">Mobifone</span>}
-                            {deposit.cardType === 'vinaphone' && <span className="text-purple-500">Vinaphone</span>}
                           </p>
                           <p className="text-slate-500 dark:text-slate-400 text-xs font-mono">
                             {deposit.cardSerial?.substring(0, 8)}***

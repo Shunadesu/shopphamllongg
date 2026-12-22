@@ -43,8 +43,6 @@ router.get('/sitemap.xml', async (req, res) => {
     // Static pages
     xml += urlEntry(`${BASE_URL}/`, '1.0', 'daily');
     xml += urlEntry(`${BASE_URL}/shop`, '0.9', 'daily');
-    xml += urlEntry(`${BASE_URL}/cart`, '0.6', 'weekly');
-    xml += urlEntry(`${BASE_URL}/checkout`, '0.6', 'weekly');
 
     // Category pages
     for (const cat of categories) {

@@ -7,9 +7,8 @@ import DepositLimitNotice from './DepositLimitNotice';
 
 const CARD_TYPES = [
   { value: '', label: 'Chọn loại thẻ', disabled: true },
-  { value: 'viettel', label: 'Viettel', color: 'text-red-500', bg: 'bg-red-500/10 border-red-500/30' },
-  { value: 'mobifone', label: 'Mobifone', color: 'text-blue-500', bg: 'bg-blue-500/10 border-blue-500/30' },
-  { value: 'vinaphone', label: 'Vinaphone', color: 'text-purple-500', bg: 'bg-purple-500/10 border-purple-500/30' },
+  { value: 'garena', label: 'Garena' },
+  { value: 'viettel', label: 'Viettel' },
 ];
 
 const AMOUNTS = [
@@ -24,7 +23,7 @@ const AMOUNTS = [
   { value: 500000, label: '500,000đ' },
 ];
 
-const DEFAULT_RATES = { viettel: 80, mobifone: 75, vinaphone: 75 };
+const DEFAULT_RATES = { garena: 80, viettel: 80 };
 
 export default function CardDepositPanel() {
   const createCardDeposit = useDepositStore((s) => s.createCardDeposit);
@@ -50,9 +49,8 @@ export default function CardDepositPanel() {
     return Number.isFinite(v) && v >= 0 && v <= 100 ? v : fallback;
   };
   const rates = {
+    garena: parseRate('card_rate_garena', DEFAULT_RATES.garena),
     viettel: parseRate('card_rate_viettel', DEFAULT_RATES.viettel),
-    mobifone: parseRate('card_rate_mobifone', DEFAULT_RATES.mobifone),
-    vinaphone: parseRate('card_rate_vinaphone', DEFAULT_RATES.vinaphone),
   };
   const cardEnabled = settings?.card_enabled !== 'false';
 
@@ -128,7 +126,7 @@ export default function CardDepositPanel() {
             </div>
             <div>
               <h1 className="text-2xl font-black text-slate-900 dark:text-white mb-1">Nạp tiền bằng thẻ cào</h1>
-              <p className="text-slate-500 dark:text-slate-400 text-sm">Hỗ trợ Viettel, Mobifone, Vinaphone</p>
+              <p className="text-slate-500 dark:text-slate-400 text-sm">Hỗ trợ thẻ Garena và Viettel</p>
             </div>
           </div>
           <div className="inline-flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-amber-500/15 to-orange-500/15 border border-amber-500/30 rounded-xl">
@@ -150,9 +148,8 @@ export default function CardDepositPanel() {
             ⚠️ NẠP CHUYỂN KHOẢN ATM MỤC 1 ĐỂ NHẬN 100% GIÁ TRỊ QUY ĐỔI.
           </p>
           <div className="space-y-1 text-xs">
+            <p>⏩ GARENA nhận {rates.garena}% giá trị thẻ</p>
             <p>⏩ VIETTEL nhận {rates.viettel}% giá trị thẻ</p>
-            <p>⏩ MOBIFONE nhận {rates.mobifone}% giá trị thẻ</p>
-            <p>⏩ VINAPHONE nhận {rates.vinaphone}% giá trị thẻ</p>
           </div>
         </div>
       </div>

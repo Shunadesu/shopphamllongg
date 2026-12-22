@@ -1,20 +1,37 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
-import { useCartStore } from '../store/cartStore';
 import { useCategories, useAccountList, useUserProfile } from '../hooks';
 import { useUserStore } from '../store/data/userStore';
 import { useOrderStore } from '../store/data/orderStore';
-import { ShopSkeleton, AccountCardSkeleton } from '../components/SkeletonLoader';
-import { FiSearch, FiTag, FiShoppingCart, FiZap, FiChevronRight, FiChevronLeft } from 'react-icons/fi';
+import { AccountCardSkeleton } from '../components/SkeletonLoader';
+import { FiArrowLeft, FiChevronRight, FiHome, FiSearch, FiZap, FiSliders, FiTag, FiX } from 'react-icons/fi';
 import BuyNowModal from '../components/BuyNowModal';
 import api from '../utils/api';
 import { getResponsiveImageUrl } from '../utils/api';
 import LazyImage from '../components/LazyImage';
 
+// Khoảng giá mẫu theo trang tham khảo. Dùng upper - 1 để biên không bị chồng
+// khi server lọc bằng $lte.
+const PRICE_RANGES = {
+  all: { label: 'Tất cả giá', minPrice: '', maxPrice: '' },
+  under_50k: { label: 'Dưới 50K', minPrice: '', maxPrice: 49999 },
+  '50k_200k': { label: '50K - 200K', minPrice: 50000, maxPrice: 199999 },
+  '200k_500k': { label: '200K - 500K', minPrice: 200000, maxPrice: 499999 },
+  '500k_1m': { label: '500K - 1 Triệu', minPrice: 500000, maxPrice: 999999 },
+  '1m_5m': { label: '1 Triệu - 5 Triệu', minPrice: 1000000, maxPrice: 4999999 },
+  over_5m: { label: 'Trên 5 Triệu', minPrice: 5000000, maxPrice: '' },
+};
+
+const SORT_OPTIONS = [
+  { value: 'price_asc', label: 'Giá thấp đến cao' },
+  { value: 'price_desc', label: 'Giá cao đến thấp' },
+  { value: '', label: 'Mới nhất' },
+];
+
 // Account Card Component (từ Home.jsx)
-const AccountCard = ({ account, onAddToCart, onBuyNow, addToCartPending }) => {
+const AccountCard = ({ account, onBuyNow }) => {
   const category = account.category;
 
   return (
@@ -40,7 +57,7 @@ const AccountCard = ({ account, onAddToCart, onBuyNow, addToCartPending }) => {
           {account.title}
         </h3>
       </Link>
-      
+
       {/* Category Badge */}
       {category && (
         <div className="flex items-center gap-1 mb-2">
@@ -82,144 +99,18 @@ const AccountCard = ({ account, onAddToCart, onBuyNow, addToCartPending }) => {
             {account.price.toLocaleString('vi-VN')}đ
           </span>
         </div>
-        
-        {/* Buttons - Vertical */}
-        <div className="flex flex-col gap-1 sm:gap-2">
-          <button
-            onClick={(e) => onAddToCart(e, account._id)}
-            disabled={addToCartPending || account.status === 'sold'}
-            className="w-full btn-secondary flex items-center justify-center gap-1 py-2 text-xs sm:text-sm disabled:opacity-50"
-          >
-            <FiShoppingCart className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>Giỏ hàng</span>
-          </button>
-          <button
-            onClick={(e) => onBuyNow(e, account)}
-            disabled={account.status === 'sold'}
-            className="w-full btn-primary flex items-center justify-center gap-1 py-2 text-xs sm:text-sm disabled:opacity-50"
-          >
-            <FiZap className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>Mua ngay</span>
-          </button>
-        </div>
+
+        {/* Nút Mua ngay */}
+        <button
+          onClick={(e) => onBuyNow(e, account)}
+          disabled={account.status === 'sold'}
+          className="w-full btn-primary flex items-center justify-center gap-1 py-2 text-xs sm:text-sm disabled:opacity-50"
+        >
+          <FiZap className="w-3 h-3 sm:w-4 sm:h-4" />
+          <span>Mua ngay</span>
+        </button>
       </div>
     </div>
-  );
-};
-
-// Category Section Component
-const CategorySection = ({ category, accounts, onAddToCart, onBuyNow, addToCartPending }) => {
-  if (!accounts || accounts.length === 0) return null;
-
-  return (
-    <section className="py-6">
-      <div className="container-custom">
-        {/* Section Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            {category.thumbnail && (
-              <LazyImage
-                src={category.thumbnail}
-                alt={category.name}
-                className="w-8 h-8 rounded-lg object-cover"
-                eager
-              />
-            )}
-            {category.name}
-          </h2>
-          <Link
-            to={`/shop?category=${category._id}`}
-            className="text-primary hover:text-primary-light flex items-center gap-1 text-sm font-medium transition-colors"
-          >
-            <span>Xem tất cả</span>
-            <FiChevronRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {/* Accounts Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {accounts.map((account) => (
-            <AccountCard
-              key={account._id}
-              account={account}
-              onAddToCart={onAddToCart}
-              onBuyNow={onBuyNow}
-              addToCartPending={addToCartPending}
-            />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-};
-
-// Subcategory Section Component
-const SubcategorySection = ({ parentCategory, subcategories, onSelectSubcategory, onBack }) => {
-  if (!subcategories || subcategories.length === 0) return null;
-
-  return (
-    <section className="py-6">
-      <div className="container-custom">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-primary transition-colors"
-          >
-            <FiChevronLeft className="w-5 h-5" />
-            {/* <span className="text-sm">Quay lại</span> */}
-          </button>
-          <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            {parentCategory.thumbnail && (
-              <LazyImage
-                src={parentCategory.thumbnail}
-                alt={parentCategory.name}
-                className="w-8 h-8 rounded-lg object-cover"
-                eager
-              />
-            )}
-            {parentCategory.name}
-          </h2>
-        </div>
-
-        {/* Subcategories Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {subcategories.map((subcategory) => (
-            <button
-              key={subcategory._id}
-              onClick={() => onSelectSubcategory(subcategory)}
-              className="card p-4 hover:shadow-lg transition-shadow text-center"
-            >
-              {subcategory.thumbnail ? (
-                <LazyImage
-                  src={subcategory.thumbnail}
-                  alt={subcategory.name}
-                  className="w-full h-24 object-cover rounded-lg mb-3"
-                  skeletonClassName="rounded-lg"
-                />
-              ) : (
-                <div className="w-full h-20 rounded-lg mb-3 bg-gradient-to-br from-blue-700 via-blue-600 to-sky-300 flex items-center justify-center mx-auto">
-                  <span className="text-white text-xl font-bold opacity-50">
-                    {subcategory.name.charAt(0)}
-                  </span>
-                </div>
-              )}
-              <h3 className="text-slate-900 dark:text-white font-semibold mb-1">
-                {subcategory.name}
-              </h3>
-              {subcategory.description && (
-                <p className="text-slate-500 dark:text-slate-400 text-xs line-clamp-2">
-                  {subcategory.description}
-                </p>
-              )}
-              <span className="inline-block mt-2 text-primary text-sm font-medium">
-                Xem tài khoản →
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
   );
 };
 
@@ -228,36 +119,37 @@ const Shop = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuthStore();
   const { data: userData } = useUserProfile();
-  const incrementCart = useCartStore((s) => s.incrementCart);
 
   // Get category and subcategory from URL query params
   const categoryFromUrl = searchParams.get('category');
   const subcategoryFromUrl = searchParams.get('subcategory');
 
   // State
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
+  const [priceRange, setPriceRange] = useState('all');
+  const [sortBy, setSortBy] = useState('price_asc');
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
   const [selectedSubcategoryId, setSelectedSubcategoryId] = useState(null);
   const [page, setPage] = useState(1);
-  const [addToCartPending, setAddToCartPending] = useState(false);
   const [showBuyNowModal, setShowBuyNowModal] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [buyingNow, setBuyingNow] = useState(false);
 
-  // Fetch categories
+  // Fetch parent categories
   const { data: categories } = useCategories();
-
-  // Find selected category object
   const selectedCategory = categories?.find(c => c._id === selectedCategoryId);
-  const hasSubcategories = selectedCategory?.subcategories?.length > 0;
+
+  // Debounce ô tìm mã/tên trước khi gọi API
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // Set selected category/subcategory from URL when categories are loaded
   useEffect(() => {
     if (categories) {
       if (subcategoryFromUrl) {
-        // Find subcategory's parent
         for (const cat of categories) {
           if (cat.subcategories?.some(s => s._id === subcategoryFromUrl)) {
             setSelectedCategoryId(cat._id);
@@ -278,36 +170,19 @@ const Shop = () => {
     }
   }, [categoryFromUrl, subcategoryFromUrl, categories]);
 
-  // Fetch accounts với filters
+  const { minPrice, maxPrice } = PRICE_RANGES[priceRange] || PRICE_RANGES.all;
+
+  // Fetch accounts với filters (server đã mở rộng danh mục cha → con và sắp xếp)
   const { accounts, loading: isLoading, pagination } = useAccountList({
     search,
     minPrice,
     maxPrice,
+    sortBy,
     page,
-    limit: 100,
+    limit: 12,
     ...(selectedSubcategoryId ? { subcategory: selectedSubcategoryId } : {}),
     ...(selectedCategoryId !== 'all' && !selectedSubcategoryId ? { category: selectedCategoryId } : {}),
   });
-
-  const handleAddToCart = async (e, accountId) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setAddToCartPending(true);
-    try {
-      const data = await useCartStore.getState().addToCart(accountId);
-      toast.success('Đã thêm vào giỏ hàng');
-      incrementCart();
-      useCartStore.setState({ cartCount: data?.items?.length || 0 });
-    } catch (error) {
-      if (error?.__skipped || error.response?.status === 401) {
-        toast.error('Vui lòng đăng nhập để thêm vào giỏ hàng');
-      } else {
-        toast.error(error.response?.data?.message || 'Không thể thêm vào giỏ hàng');
-      }
-    } finally {
-      setAddToCartPending(false);
-    }
-  };
 
   const handleBuyNow = async (e, account) => {
     e.preventDefault();
@@ -331,25 +206,25 @@ const Shop = () => {
       const response = await api.post('/orders/buy-now', {
         accountId: selectedAccount._id
       });
-      
+
       toast.success('Mua hàng thành công!');
-      
+
       // Update balance in store
       if (response.data.newBalance !== undefined) {
         useAuthStore.getState().updateBalance(response.data.newBalance);
       }
-      
+
       // Force refresh profile
       await useUserStore.getState().fetchProfile(true);
-      
+
       // Invalidate orders cache
       useOrderStore.getState().invalidateOrders();
-      
+
       setShowBuyNowModal(false);
       navigate(`/orders/${response.data.order._id}`);
     } catch (error) {
       const message = error.response?.data?.message || 'Không thể mua hàng';
-      
+
       // Check if error is due to insufficient balance
       if (error.response?.status === 400 && message.includes('not enough balance')) {
         toast.error(message);
@@ -363,76 +238,32 @@ const Shop = () => {
     }
   };
 
-  // Filter accounts by selected category/subcategory
-  // Khi chọn danh mục cha → lấy cả tài khoản nằm trong các danh mục con
-  // (giống cách trang Home group: danh mục hiệu dụng = subcategory ?? category).
-  const filteredAccounts = useMemo(() => {
-    if (selectedSubcategoryId) {
-      return accounts.filter(account => account.category?._id === selectedSubcategoryId);
-    }
-    if (selectedCategoryId === 'all') return accounts;
-
-    const subcategoryIds = selectedCategory?.subcategories?.map(sub => sub._id) || [];
-    return accounts.filter(account => {
-      const catId = account.category?._id;
-      return catId === selectedCategoryId || subcategoryIds.includes(catId);
-    });
-  }, [accounts, selectedCategoryId, selectedSubcategoryId, selectedCategory]);
-
-  // Group accounts by category
-  const accountsByCategory = useMemo(() => {
-    const grouped = {};
-    filteredAccounts.forEach((account) => {
-      const catId = account.category?._id;
-      if (catId) {
-        if (!grouped[catId]) grouped[catId] = [];
-        grouped[catId].push(account);
-      }
-    });
-    return grouped;
-  }, [filteredAccounts]);
-
   // Reset page khi filter thay đổi
   useEffect(() => {
     setPage(1);
-  }, [search, minPrice, maxPrice, selectedCategoryId, selectedSubcategoryId]);
+  }, [search, priceRange, sortBy, selectedCategoryId, selectedSubcategoryId]);
 
-  // Reset filter handler
   const handleResetFilters = () => {
+    setSearchInput('');
     setSearch('');
-    setMinPrice('');
-    setMaxPrice('');
+    setPriceRange('all');
+    setSortBy('price_asc');
     setSelectedCategoryId('all');
     setSelectedSubcategoryId(null);
     setPage(1);
     setSearchParams({});
   };
 
-  // Handle category button click
-  const handleCategoryClick = (cat) => {
-    if (cat.subcategories?.length > 0) {
-      // Có subcategories -> hiển thị subcategories
-      setSelectedCategoryId(cat._id);
-      setSelectedSubcategoryId(null);
-      navigate(`/shop?category=${cat._id}`, { replace: true });
-    } else {
-      // Không có subcategories -> lọc accounts
-      setSelectedCategoryId(cat._id);
-      setSelectedSubcategoryId(null);
-      navigate(`/shop?category=${cat._id}`, { replace: true });
-    }
-  };
-
-  // Handle subcategory selection
-  const handleSubcategoryClick = (subcategory) => {
-    setSelectedSubcategoryId(subcategory._id);
-    navigate(`/shop?category=${selectedCategoryId}&subcategory=${subcategory._id}`, { replace: true });
-  };
-
-  // Handle back from subcategories
-  const handleBackFromSubcategories = () => {
+  const handleAllCategories = () => {
+    setSelectedCategoryId('all');
     setSelectedSubcategoryId(null);
-    navigate(`/shop?category=${selectedCategoryId}`, { replace: true });
+    navigate('/shop', { replace: true });
+  };
+
+  const handleCategoryClick = (cat) => {
+    setSelectedCategoryId(cat._id);
+    setSelectedSubcategoryId(null);
+    navigate(`/shop?category=${cat._id}`, { replace: true });
   };
 
   // Get page title
@@ -445,102 +276,148 @@ const Shop = () => {
     return selectedCategory?.name || 'Tài khoản';
   };
 
+  const hasActiveFilters =
+    Boolean(searchInput) || priceRange !== 'all' || sortBy !== 'price_asc' ||
+    selectedCategoryId !== 'all' || Boolean(selectedSubcategoryId);
+  const tabClass = (active) =>
+    `px-4 py-2.5 whitespace-nowrap text-sm font-medium border-b-2 transition-colors ${
+      active
+        ? 'border-primary text-primary'
+        : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-primary'
+    }`;
+
   return (
     <div className="min-h-screen pb-6">
       {/* SEO — App.jsx <SEOHead /> reads settings from useSettingsStore,
           so admin SEO flows through automatically. No hardcoded
           title/description/keywords here on purpose. */}
-      {/* Breadcrumb Navigation */}
-      <div className="container-custom mb-4">
-        <nav className="flex items-center gap-2 text-sm">
+      {/* Breadcrumb + Quay về trang chủ */}
+      <div className="container-custom mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
+          <Link to="/" className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-primary transition-colors shrink-0">
+            <FiHome className="w-4 h-4" />
+            <span>Trang chủ</span>
+          </Link>
+
+          <FiChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+
           <button
-            onClick={() => {
-              setSelectedCategoryId('all');
-              setSelectedSubcategoryId(null);
-              navigate('/shop');
-            }}
-            className="text-slate-500 hover:text-primary transition-colors"
+            onClick={handleAllCategories}
+            className={`inline-flex items-center gap-1 transition-colors ${
+              selectedCategoryId === 'all' && !selectedSubcategoryId
+                ? 'text-primary font-medium'
+                : 'text-slate-500 dark:text-slate-400 hover:text-primary'
+            }`}
           >
             Cửa hàng
           </button>
-          
+
           {selectedCategory && selectedCategoryId !== 'all' && (
             <>
-              <span className="text-slate-400">/</span>
+              <FiChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               <button
                 onClick={() => {
                   setSelectedSubcategoryId(null);
                   navigate(`/shop?category=${selectedCategoryId}`);
                 }}
-                className={`hover:text-primary transition-colors ${
-                  selectedSubcategoryId ? 'text-slate-500' : 'text-primary font-medium'
+                className={`truncate hover:text-primary transition-colors ${
+                  selectedSubcategoryId ? 'text-slate-500 dark:text-slate-400' : 'text-primary font-medium'
                 }`}
               >
                 {selectedCategory.name}
               </button>
             </>
           )}
-          
+
           {selectedSubcategoryId && (
             <>
-              <span className="text-slate-400">/</span>
-              <span className="text-primary font-medium">
+              <FiChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              <span className="text-primary font-medium truncate">
                 {selectedCategory?.subcategories?.find(s => s._id === selectedSubcategoryId)?.name}
               </span>
             </>
           )}
         </nav>
+
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-primary transition-colors shrink-0"
+        >
+          <FiArrowLeft className="w-4 h-4" />
+          <span>Quay về trang chủ</span>
+        </Link>
       </div>
 
       {/* Page Title */}
-      <div className="container-custom mb-6">
+      <div className="container-custom mb-4">
         <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
           {getPageTitle()}
         </h1>
         <p className="text-slate-600 dark:text-slate-400 mt-1">
-          {filteredAccounts.length} tài khoản được tìm thấy
+          {(pagination?.total ?? accounts.length).toLocaleString('vi-VN')} tài khoản được tìm thấy
         </p>
       </div>
 
-      {/* Filters Bar */}
-      <div className="container-custom mb-6">
-        <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-3 bg-slate-100 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
-          {/* Search */}
-          <div className="flex-1 min-w-[180px]">
-            <div className="relative">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="input-field pl-10 w-full text-sm"
-                placeholder="Tìm tài khoản..."
-              />
-            </div>
+      {/* Filter Bar - giống shopfifavn.com: công cụ nhỏ + tab danh mục cha */}
+      <div className="container-custom mb-5">
+        <div className="flex flex-wrap items-center justify-end gap-2 mb-3">
+          {/* Ô nhỏ tìm mã / tên acc */}
+          <div className="relative w-full sm:w-52">
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              maxLength={50}
+              placeholder="Tìm mã hoặc tên acc..."
+              aria-label="Tìm mã hoặc tên tài khoản"
+              className="input-field pl-9 pr-8 py-2 text-sm"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput('')}
+                aria-label="Xóa tìm kiếm"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <FiX className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          {/* Price Range */}
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              value={minPrice}
-              onChange={(e) => setMinPrice(e.target.value)}
-              className="input-field w-24 text-sm"
-              placeholder="Giá từ"
-            />
-            <span className="text-slate-500 dark:text-slate-400">-</span>
-            <input
-              type="number"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              className="input-field w-24 text-sm"
-              placeholder="Giá đến"
-            />
+          {/* Sắp xếp giá */}
+          <div className="relative">
+            <FiSliders className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sắp xếp theo"
+              className="input-field pl-9 pr-8 py-2 text-sm cursor-pointer appearance-none"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
           </div>
 
-          {/* Reset Button */}
-          {(search || minPrice || maxPrice) && (
+          {/* Khoảng giá */}
+          <div className="relative">
+            <FiTag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+            <select
+              value={priceRange}
+              onChange={(e) => setPriceRange(e.target.value)}
+              aria-label="Lọc theo khoảng giá"
+              className="input-field pl-9 pr-8 py-2 text-sm cursor-pointer appearance-none"
+            >
+              {Object.entries(PRICE_RANGES).map(([key, range]) => (
+                <option key={key} value={key}>{range.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {hasActiveFilters && (
             <button
+              type="button"
               onClick={handleResetFilters}
               className="btn-secondary text-sm py-2"
             >
@@ -548,173 +425,74 @@ const Shop = () => {
             </button>
           )}
         </div>
-      </div>
 
-      {/* Categories Bar */}
-      <div className="container-custom mb-6">
-        <div className="flex gap-2 overflow-x-auto scrollbar-hide">
-          {/* Tất cả */}
+        {/* Tab danh mục cha */}
+        <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide border-b border-slate-200 dark:border-slate-700">
           <button
-            onClick={() => {
-              setSelectedCategoryId('all');
-              setSelectedSubcategoryId(null);
-              navigate('/shop', { replace: true });
-            }}
-            className={`px-4 py-1.5 rounded-lg whitespace-nowrap transition-all text-sm ${
-              selectedCategoryId === 'all'
-                ? 'bg-primary text-white font-medium'
-                : 'bg-slate-200 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
-            }`}
+            onClick={handleAllCategories}
+            className={tabClass(selectedCategoryId === 'all')}
           >
             Tất cả
           </button>
-          
-          {/* Category buttons */}
-          {categories?.map((cat) => {
-            const hasSubs = cat.subcategories?.length > 0;
-            return (
-              <button
-                key={cat._id}
-                onClick={() => handleCategoryClick(cat)}
-                className={`px-4 py-1.5 rounded-lg whitespace-nowrap transition-all text-sm flex items-center gap-2 ${
-                  selectedCategoryId === cat._id
-                    ? 'bg-primary text-white font-medium'
-                    : 'bg-slate-200 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'
-                }`}
-              >
-                {cat.thumbnail && (
-                  <LazyImage
-                    src={cat.thumbnail}
-                    alt={cat.name}
-                    className="w-5 h-5 rounded object-cover"
-                    eager
-                  />
-                )}
-                {cat.name}
-                {hasSubs && (
-                  <span className="text-xs opacity-70">({cat.subcategories.length})</span>
-                )}
-              </button>
-            );
-          })}
+          {categories?.map((cat) => (
+            <button
+              key={cat._id}
+              onClick={() => handleCategoryClick(cat)}
+              className={tabClass(selectedCategoryId === cat._id)}
+            >
+              {cat.name}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Subcategory Section - Hiển thị khi đã chọn category có subcategories */}
-      {selectedCategory && hasSubcategories && !selectedSubcategoryId && (
-        <SubcategorySection
-          parentCategory={selectedCategory}
-          subcategories={selectedCategory.subcategories}
-          onSelectSubcategory={handleSubcategoryClick}
-          onBack={() => {
-            setSelectedCategoryId('all');
-            setSelectedSubcategoryId(null);
-            navigate('/shop', { replace: true });
-          }}
-        />
-      )}
-
-      {/* Main Content */}
-      <div>
+      {/* Main Content - lưới phẳng duy nhất */}
+      <div className="container-custom">
         {isLoading ? (
-          <ShopSkeleton />
-        ) : filteredAccounts.length === 0 ? (
-          <div className="container-custom">
-            <div className="text-center py-20">
-              <p className="text-slate-500 dark:text-slate-400 text-lg mb-4">Không tìm thấy tài khoản nào</p>
-              <button onClick={handleResetFilters} className="btn-secondary">
-                Xóa bộ lọc
-              </button>
-            </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <AccountCardSkeleton key={i} />
+            ))}
           </div>
-        ) : selectedCategoryId === 'all' ? (
-          /* Hiển thị theo từng danh mục */
-          <>
-            {categories?.map((category) => {
-              const categoryAccounts = accountsByCategory[category._id];
-              if (!categoryAccounts || categoryAccounts.length === 0) return null;
-              
-              return (
-                <div key={category._id}>
-                  <CategorySection
-                    category={category}
-                    accounts={categoryAccounts.slice(0, 8)}
-                    onAddToCart={handleAddToCart}
-                    onBuyNow={handleBuyNow}
-                    addToCartPending={addToCartPending}
-                  />
-                </div>
-              );
-            })}
-
-            {/* Uncategorized accounts */}
-            {accounts.filter(a => !a.category?._id || !accountsByCategory[a.category?._id]).length > 0 && (
-              <div className="py-6">
-                <div className="container-custom">
-                  <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white mb-6">Tài khoản khác</h2>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {accounts
-                      .filter(a => !a.category?._id || !accountsByCategory[a.category?._id])
-                      .map((account) => (
-                        <AccountCard
-                          key={account._id}
-                          account={account}
-                          onAddToCart={handleAddToCart}
-                          onBuyNow={handleBuyNow}
-                          addToCartPending={addToCartPending}
-                        />
-                      ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
-        ) : selectedSubcategoryId ? (
-          /* Hiển thị tài khoản của subcategory được chọn */
-          <div>
-            <CategorySection
-              category={selectedCategory?.subcategories?.find(s => s._id === selectedSubcategoryId) || selectedCategory}
-              accounts={filteredAccounts}
-              onAddToCart={handleAddToCart}
-              onBuyNow={handleBuyNow}
-              addToCartPending={addToCartPending}
-            />
+        ) : accounts.length === 0 ? (
+          <div className="text-center py-20">
+            <p className="text-slate-500 dark:text-slate-400 text-lg mb-4">Không tìm thấy tài khoản nào</p>
+            <button onClick={handleResetFilters} className="btn-secondary">
+              Xóa bộ lọc
+            </button>
           </div>
         ) : (
-          /* Hiển thị tài khoản của category được chọn (không có subcategory) */
-          <div>
-            <CategorySection
-              category={selectedCategory}
-              accounts={filteredAccounts}
-              onAddToCart={handleAddToCart}
-              onBuyNow={handleBuyNow}
-              addToCartPending={addToCartPending}
-            />
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {accounts.map((account) => (
+              <AccountCard
+                key={account._id}
+                account={account}
+                onBuyNow={handleBuyNow}
+              />
+            ))}
           </div>
         )}
 
         {/* Pagination */}
-        {pagination && pagination.pages > 1 && selectedCategoryId === 'all' && (
-          <div className="container-custom mt-8">
-            <div className="flex items-center justify-center space-x-2">
-              <button
-                onClick={() => setPage(page - 1)}
-                disabled={page === 1}
-                className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Trước
-              </button>
-              <span className="text-slate-600 dark:text-slate-300 px-4">
-                Trang {page} / {pagination.pages}
-              </span>
-              <button
-                onClick={() => setPage(page + 1)}
-                disabled={page === pagination.pages}
-                className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Sau
-              </button>
-            </div>
+        {pagination && pagination.pages > 1 && (
+          <div className="flex items-center justify-center space-x-2 mt-8">
+            <button
+              onClick={() => setPage(page - 1)}
+              disabled={page === 1}
+              className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Trước
+            </button>
+            <span className="text-slate-600 dark:text-slate-300 px-4">
+              Trang {page} / {pagination.pages}
+            </span>
+            <button
+              onClick={() => setPage(page + 1)}
+              disabled={page === pagination.pages}
+              className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Sau
+            </button>
           </div>
         )}
       </div>

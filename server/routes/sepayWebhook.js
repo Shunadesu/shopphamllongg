@@ -7,6 +7,7 @@ import User from '../models/User.js';
 import BankAccount from '../models/BankAccount.js';
 import { autoApproveDeposit } from '../utils/depositApproval.js';
 import { parseDepositCode } from '../utils/depositCodeParser.js';
+import { getAdminChatIds } from '../utils/telegramChatIds.js';
 
 const router = express.Router();
 
@@ -589,8 +590,8 @@ async function sendApprovedDepositNotification(deposit, sepayPayload, user, spin
   // Lazy import để tránh circular / khởi tạo Telegram bot khi không cần
   try {
     const token = process.env.TELEGRAM_BOT_TOKEN;
-    const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
-    if (!token || !adminChatId) return;
+    const adminChatIds = getAdminChatIds();
+    if (!token || adminChatIds.length === 0) return;
 
     const { Bot } = await import('node-telegram-bot-api');
     const bot = new Bot(token);
@@ -639,15 +640,26 @@ async function sendApprovedDepositNotification(deposit, sepayPayload, user, spin
       `⏰ <b>Thời gian:</b> ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\n` +
       `━━━━━━━━━━━━━━━━━━`;
 
-    await bot.api.sendMessage({
-      chat_id: adminChatId,
-      text: message,
-      parse_mode: 'HTML',
+    const results = await Promise.allSettled(
+      adminChatIds.map((chat_id) => bot.api.sendMessage({
+        chat_id,
+        text: message,
+        parse_mode: 'HTML',
+      }))
+    );
+
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        console.error(
+          `[SePay Webhook] Telegram send failed for ${adminChatIds[i]}:`,
+          r.reason?.message || r.reason
+        );
+      }
     });
 
     console.log(
       `[SePay Webhook] ✅ Telegram admin notification sent for deposit #${deposit._id.toString().slice(-8).toUpperCase()} ` +
-      `(user=${user.username}, +${user.balance.toLocaleString('vi-VN')}đ)`
+      `(user=${user.username}, +${user.balance.toLocaleString('vi-VN')}đ, admins=${results.filter((r) => r.status === 'fulfilled').length}/${adminChatIds.length})`
     );
   } catch (err) {
     console.error('[SePay Webhook] sendApprovedDepositNotification error:', err.message);
@@ -674,8 +686,8 @@ async function sendApprovedDepositNotification(deposit, sepayPayload, user, spin
 async function sendIgnoredDepositNotification(payload, reason, extra = {}) {
   try {
     const token = process.env.TELEGRAM_BOT_TOKEN;
-    const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
-    if (!token || !adminChatId) return;
+    const adminChatIds = getAdminChatIds();
+    if (!token || adminChatIds.length === 0) return;
 
     const { Bot } = await import('node-telegram-bot-api');
     const bot = new Bot(token);
@@ -807,14 +819,25 @@ async function sendIgnoredDepositNotification(payload, reason, extra = {}) {
       `\n\n${suggestion}\n` +
       `━━━━━━━━━━━━━━━━━━`;
 
-    await bot.api.sendMessage({
-      chat_id: adminChatId,
-      text: message,
-      parse_mode: 'HTML',
+    const results = await Promise.allSettled(
+      adminChatIds.map((chat_id) => bot.api.sendMessage({
+        chat_id,
+        text: message,
+        parse_mode: 'HTML',
+      }))
+    );
+
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        console.error(
+          `[SePay Webhook] Telegram send failed for ${adminChatIds[i]}:`,
+          r.reason?.message || r.reason
+        );
+      }
     });
 
     console.log(
-      `[SePay Webhook] ⚠️ Telegram ignored notification sent for reason=${reason} (SePay id=${payload.id ?? 'N/A'})`
+      `[SePay Webhook] ⚠️ Telegram ignored notification sent for reason=${reason} (SePay id=${payload.id ?? 'N/A'}, admins=${results.filter((r) => r.status === 'fulfilled').length}/${adminChatIds.length})`
     );
   } catch (err) {
     console.error('[SePay Webhook] sendIgnoredDepositNotification error:', err.message);

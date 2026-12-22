@@ -1,7 +1,6 @@
 import api from './api';
 import { useSettingsStore } from '../store/data/settingsStore';
 import { useDepositStore } from '../store/data/depositStore';
-import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 
 // ── Frontend cache version ───────────────────────────────────────────────
@@ -39,8 +38,6 @@ const TOKEN_KEY = 'token';
 
 // Giữ lại (không phải dữ liệu link cũ):
 // - theme-storage: lựa chọn giao diện của user
-// - guest_cart   : giỏ hàng khách
-// - guestId      : định danh khách để giỏ hàng server khớp
 // - app-storage-cleaned-v2: cờ dọn cache một lần của phiên bản cũ
 
 const getStoredVersion = () => {
@@ -73,11 +70,8 @@ const resetInMemoryStores = () => {
     useDepositStore.getState().reset();
   } catch (_) {}
   try {
-    // logout() cũng reset cart store và xóa localStorage.token
+    // logout() cũng xóa localStorage.token
     useAuthStore.getState().logout();
-  } catch (_) {}
-  try {
-    useCartStore.getState().reset();
   } catch (_) {}
 };
 

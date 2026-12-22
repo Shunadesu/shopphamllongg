@@ -39,16 +39,6 @@ export const getResponsiveImageUrl = (path, widths = [320, 640, 960]) => {
 // Export imageBaseURL để sử dụng ở nơi khác
 export { imageBaseURL };
 
-// Generate guest ID if not exists
-const getGuestId = () => {
-  let guestId = localStorage.getItem('guestId');
-  if (!guestId) {
-    guestId = 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-    localStorage.setItem('guestId', guestId);
-  }
-  return guestId;
-};
-
 const api = axios.create({
   baseURL,
   headers: {
@@ -69,13 +59,10 @@ api.interceptors.request.use(
     // Skip protected endpoints when there's no token to avoid noisy 401s in DevTools
     if (!token && !isAuthRequest) {
       const protectedPrefixes = [
-        '/orders/cart',
         '/orders',
         '/deposits',
         '/user/profile',
         '/user',
-        '/cart',
-        '/checkout',
       ];
       const url = config.url || '';
       if (protectedPrefixes.some((prefix) => url === prefix || url.startsWith(prefix + '/') || url.startsWith(prefix + '?'))) {
@@ -92,12 +79,6 @@ api.interceptors.request.use(
     
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    // Add guest ID for cart operations
-    if (config.url?.includes('/cart')) {
-      const guestId = getGuestId();
-      config.headers['X-Guest-Id'] = guestId;
     }
     
     return config;
@@ -143,6 +124,4 @@ api.interceptors.response.use(
   }
 );
 
-// Export guest ID getter for use in cart operations
-export { getGuestId };
 export default api;

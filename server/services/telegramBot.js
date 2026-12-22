@@ -5,10 +5,11 @@ import DepositRequest from '../models/DepositRequest.js';
 import User from '../models/User.js';
 import BankAccount from '../models/BankAccount.js';
 import { calculateSpinsAwarded } from '../utils/spinLogic.js';
+import { getAdminChatIds } from '../utils/telegramChatIds.js';
 import { recordDepositApproved } from './dailyStats.js';
 
 let bot = null;
-let adminChatId = null;
+let adminChatIds = [];
 
 // Dedupe thông báo bị chặn theo user+IP trong 5 phút để tránh spam khi
 // cùng một IP liên tục gọi API admin sau khi bị từ chối.
@@ -32,10 +33,10 @@ function escapeHtml(value) {
  */
 export async function initTelegramBot() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
+  adminChatIds = getAdminChatIds();
 
-  if (!token || !adminChatId) {
-    console.warn('⚠️  Telegram bot not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID in .env');
+  if (!token || adminChatIds.length === 0) {
+    console.warn('⚠️  Telegram bot not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID (or TELEGRAM_ADMIN_CHAT_IDS) in .env');
     return;
   }
 
@@ -46,17 +47,18 @@ export async function initTelegramBot() {
     bot.command('start', async (ctx) => {
       const chatId = ctx.chat.id;
       const username = ctx.from?.username || ctx.from?.first_name || 'User';
+      const isAdmin = adminChatIds.includes(chatId.toString());
       
       const welcomeMessage = `
 👋 Xin chào <b>${username}</b>!
 
 🤖 Đây là bot thông báo nạp tiền của <b>Shop Luân Huỳnh</b>
 
-${chatId.toString() === adminChatId ? '✅ Bạn là Admin - Bạn sẽ nhận được thông báo khi có yêu cầu nạp tiền mới!' : '⚠️ Bot này chỉ dành cho Admin.'}
+${isAdmin ? '✅ Bạn là Admin - Bạn sẽ nhận được thông báo khi có yêu cầu nạp tiền mới!' : '⚠️ Bot này chỉ dành cho Admin.'}
 
 📌 <b>Chat ID của bạn:</b> <code>${chatId}</code>
 
-${chatId.toString() !== adminChatId ? '\n💡 Nếu bạn là Admin, hãy cập nhật TELEGRAM_ADMIN_CHAT_ID trong file .env với Chat ID trên.' : ''}
+${isAdmin ? '' : '\n💡 Nếu bạn là Admin, hãy thêm Chat ID trên vào biến TELEGRAM_ADMIN_CHAT_IDS trong file .env (nhiều admin phân tách bằng dấu phẩy).'}
       `.trim();
 
       await ctx.reply(welcomeMessage, { parse_mode: 'HTML' });
@@ -82,10 +84,35 @@ ${chatId.toString() !== adminChatId ? '\n💡 Nếu bạn là Admin, hãy cập 
 }
 
 /**
+ * Gửi một message tới tất cả admin chat ID đã cấu hình.
+ * Lỗi ở một admin không chặn các admin còn lại.
+ *
+ * @param {Object} payload - Payload của bot.api.sendMessage (không gồm chat_id)
+ * @returns {Promise<number>} số admin nhận thành công
+ */
+async function sendToAdmins(payload) {
+  if (!bot || adminChatIds.length === 0) return 0;
+
+  const results = await Promise.allSettled(
+    adminChatIds.map((chat_id) => bot.api.sendMessage({ chat_id, ...payload }))
+  );
+
+  let sent = 0;
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') {
+      sent += 1;
+    } else {
+      console.error(`❌ Telegram send failed for ${adminChatIds[i]}:`, r.reason?.message || r.reason);
+    }
+  });
+  return sent;
+}
+
+/**
  * Gửi thông báo deposit mới đến admin
  */
 export async function sendDepositNotification(deposit) {
-  if (!bot || !adminChatId) {
+  if (!bot || adminChatIds.length === 0) {
     return; // Bot not configured, skip silently
   }
 
@@ -199,8 +226,7 @@ ${uaLine}
       ]
     };
 
-    await bot.api.sendMessage({
-      chat_id: adminChatId,
+    await sendToAdmins({
       text: message,
       parse_mode: 'HTML',
       reply_markup: keyboard
@@ -220,8 +246,8 @@ async function handleCallbackQuery(ctx) {
   const messageId = ctx.callbackQuery.message.message_id;
   const callbackData = ctx.callbackQuery.data;
 
-  // Verify it's from admin chat
-  if (chatId.toString() !== adminChatId) {
+  // Verify it's from an admin chat
+  if (!adminChatIds.includes(chatId.toString())) {
     await ctx.answerCallbackQuery({
       text: '❌ Unauthorized',
       show_alert: true
@@ -353,7 +379,7 @@ async function handleCallbackQuery(ctx) {
  *                                          fallback https://phamlongfco.online)
  */
 export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
-  if (!bot || !adminChatId) return;
+  if (!bot || adminChatIds.length === 0) return;
   if (!order || !Array.isArray(order.items) || order.items.length === 0) return;
 
   const baseUrl = publicBaseUrl
@@ -398,8 +424,7 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
       timeLine,
     ].join('\n');
 
-    await bot.api.sendMessage({
-      chat_id: adminChatId,
+    await sendToAdmins({
       text: header,
       parse_mode: 'HTML',
     });
@@ -423,41 +448,49 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
       // Telegram caption giới hạn 1024 chars — cắt nếu vượt
       const finalCaption = caption.length > 1024 ? caption.slice(0, 1020) + '...' : caption;
 
-      const firstImage = Array.isArray(acc.images) && acc.images.length > 0
-        ? acc.images[0]
+      const photoUrl = firstImage
+        ? (firstImage.startsWith('http')
+            ? firstImage
+            : `${baseUrl.replace(/\/+$/, '')}${firstImage.startsWith('/') ? '' : '/'}${firstImage}`)
         : null;
 
-      let sentAsPhoto = false;
+      // Gửi tới từng admin: ưu tiên photo, fallback text nếu ảnh lỗi/không có.
+      const results = await Promise.allSettled(
+        adminChatIds.map(async (chat_id) => {
+          if (photoUrl) {
+            try {
+              await bot.api.sendPhoto({
+                chat_id,
+                photo: photoUrl,
+                caption: finalCaption,
+                parse_mode: 'HTML',
+              });
+              return;
+            } catch (photoErr) {
+              // Telegram không fetch được ảnh → fallback text
+              console.warn(
+                `[Telegram] sendPhoto failed for order ${order.orderNumber} item ${i} (chat ${chat_id}):`,
+                photoErr.message
+              );
+            }
+          }
 
-      if (firstImage) {
-        const photoUrl = firstImage.startsWith('http')
-          ? firstImage
-          : `${baseUrl.replace(/\/+$/, '')}${firstImage.startsWith('/') ? '' : '/'}${firstImage}`;
-
-        try {
-          await bot.api.sendPhoto({
-            chat_id: adminChatId,
-            photo: photoUrl,
-            caption: finalCaption,
+          await bot.api.sendMessage({
+            chat_id,
+            text: finalCaption,
             parse_mode: 'HTML',
           });
-          sentAsPhoto = true;
-        } catch (photoErr) {
-          // Telegram không fetch được ảnh → fallback text
-          console.warn(
-            `[Telegram] sendPhoto failed for order ${order.orderNumber} item ${i}:`,
-            photoErr.message
+        })
+      );
+
+      results.forEach((r, idx) => {
+        if (r.status === 'rejected') {
+          console.error(
+            `❌ Telegram purchase item send failed for ${adminChatIds[idx]}:`,
+            r.reason?.message || r.reason
           );
         }
-      }
-
-      if (!sentAsPhoto) {
-        await bot.api.sendMessage({
-          chat_id: adminChatId,
-          text: finalCaption,
-          parse_mode: 'HTML',
-        });
-      }
+      });
 
       // Tránh flood limit (30 msg/s nhưng an toàn với 50ms gap)
       if (i < totalItems - 1) {
@@ -483,24 +516,18 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
  * @returns {Promise<boolean>} true nếu gửi thành công
  */
 export async function sendTelegramMessage(text, { silent = true } = {}) {
-  if (!bot || !adminChatId) {
+  if (!bot || adminChatIds.length === 0) {
     if (!silent) {
       console.warn('⚠️ Telegram bot chưa được cấu hình — bỏ qua gửi message.');
     }
     return false;
   }
 
-  try {
-    await bot.api.sendMessage({
-      chat_id: adminChatId,
-      text,
-      parse_mode: 'HTML',
-    });
-    return true;
-  } catch (error) {
-    console.error('❌ Failed to send Telegram message:', error.message);
-    return false;
-  }
+  const sent = await sendToAdmins({
+    text,
+    parse_mode: 'HTML',
+  });
+  return sent > 0;
 }
 
 /**
