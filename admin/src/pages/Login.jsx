@@ -20,6 +20,9 @@ export default function Login() {
   const [resendCooldown, setResendCooldown] = useState(0);
   // Dev override: nếu admin_otp_enabled=false thì bỏ qua bước OTP hoàn toàn
   const [otpEnabled, setOtpEnabled] = useState(true);
+  // IP lạ: nhập đúng OTP từ email sẽ tự động thêm IP này vào allowedIps
+  const [ipApprovalRequired, setIpApprovalRequired] = useState(false);
+  const [pendingIp, setPendingIp] = useState('');
   const otpInputRefs = useRef([]);
 
   // Check trạng thái OTP khi mount — public endpoint, an toàn
@@ -105,6 +108,9 @@ export default function Login() {
       console.log('📧 Email đích:', 'phamlongfco2623@gmail.com');
       console.log('⏱️  OTP expires in:', data.expiresInSeconds, 'seconds');
 
+      const needsIpApproval = Boolean(data?.ipApprovalRequired);
+      setIpApprovalRequired(needsIpApproval);
+      setPendingIp(data?.pendingIp || '');
       setCountdown(300); // 5 phút
       setResendCooldown(60); // 60s trước khi gửi lại
       setStep('otp');
@@ -112,7 +118,12 @@ export default function Login() {
       // Focus ô OTP đầu tiên
       setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
 
-      toast.success(data.message || 'Mã OTP đã được gửi đến phamlongfco2623@gmail.com.');
+      toast.success(
+        data.message
+        || (needsIpApproval
+          ? 'Mã OTP đã được gửi. Nhập đúng mã để tự động thêm IP mới vào danh sách được phép.'
+          : 'Mã OTP đã được gửi đến phamlongfco2623@gmail.com.')
+      );
     } catch (error) {
       console.error('❌ [Frontend] Request OTP thất bại');
       console.error('Error status:', error.response?.status);
@@ -154,7 +165,12 @@ export default function Login() {
       console.log('🎫 Token received:', data.token?.substring(0, 20) + '...');
 
       login(data.user, data.token);
-      toast.success(data.message || 'Đăng nhập thành công!');
+      toast.success(
+        data.message
+        || (data?.ipApproved
+          ? `Đăng nhập thành công! IP ${data.approvedIp} đã được thêm vào danh sách được phép.`
+          : 'Đăng nhập thành công!')
+      );
       navigate('/');
     } catch (error) {
       console.error('❌ [Frontend] Verify OTP thất bại');
@@ -178,6 +194,8 @@ export default function Login() {
         username: username.trim().toLowerCase(),
         password: password.trim(),
       });
+      setIpApprovalRequired(Boolean(data?.ipApprovalRequired));
+      setPendingIp(data?.pendingIp || '');
       setCountdown(300);
       setResendCooldown(60);
       toast.success(data.message || 'Đã gửi lại mã OTP.');
@@ -243,6 +261,8 @@ export default function Login() {
     setPassword('');
     setCountdown(0);
     setResendCooldown(0);
+    setIpApprovalRequired(false);
+    setPendingIp('');
   };
 
   const formatTime = (seconds) => {
@@ -368,6 +388,15 @@ export default function Login() {
                   <p className="text-xs text-red-400 mt-1">Mã đã hết hạn — vui lòng gửi lại</p>
                 )}
               </div>
+
+              {ipApprovalRequired && (
+                <div className="mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-left">
+                  <p className="text-xs text-amber-300 leading-relaxed">
+                    IP <span className="font-mono font-semibold">{pendingIp}</span> chưa nằm trong danh sách IP được phép.
+                    Nhập đúng mã OTP trong email để tự động thêm IP này vào danh sách và đăng nhập.
+                  </p>
+                </div>
+              )}
 
               {/* OTP digit inputs */}
               <div className="flex justify-center gap-2" onPaste={handleOtpPaste}>

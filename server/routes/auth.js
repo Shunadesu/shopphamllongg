@@ -1,11 +1,12 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { isIP } from 'node:net';
 import User from '../models/User.js';
 import SiteSetting from '../models/SiteSetting.js';
 import { auth } from '../middleware/auth.js';
 import { recordAdminAccess } from '../middleware/adminAccessLog.js';
-import { getClientIp } from '../utils/clientIp.js';
-import { checkAdminIpAccess } from '../utils/ipAccess.js';
+import { getClientIp, normalizeIp } from '../utils/clientIp.js';
+import { checkAdminIpAccess, MAX_ALLOWED_IPS } from '../utils/ipAccess.js';
 import { notifyAdminAccess } from '../services/telegramBot.js';
 import { generateOTP, verifyOTP, getResendCooldown } from '../services/otpService.js';
 import { sendOtpEmail } from '../services/emailSender.js';
@@ -51,6 +52,26 @@ const markAdminLoginSuccess = async (req, res, user, ip) => {
 
   notifyAdminAccess({ user, ip, eventType: 'login_success' })
     .catch((err) => console.error('[AdminAccess] Telegram notify failed:', err.message));
+};
+
+// IP lạ đã xác minh đúng OTP qua email: tự động thêm IP vào allowedIps.
+// Dùng $addToSet để tránh nhân bản khi có nhiều request đồng thời.
+const approveNewAdminIp = async (user, ip) => {
+  const currentIps = Array.isArray(user.allowedIps)
+    ? user.allowedIps.map((v) => normalizeIp(String(v).trim()).toLowerCase()).filter(Boolean)
+    : [];
+
+  if (currentIps.includes(ip)) return { ok: true, allowedIps: currentIps };
+
+  if (currentIps.length >= MAX_ALLOWED_IPS) {
+    return {
+      ok: false,
+      reason: `Danh sách IP được phép đã đầy (tối đa ${MAX_ALLOWED_IPS} IP). Vui lòng xóa một IP cũ trước khi duyệt IP mới.`,
+    };
+  }
+
+  await User.updateOne({ _id: user._id }, { $addToSet: { allowedIps: ip } });
+  return { ok: true, allowedIps: [...currentIps, ip] };
 };
 
 // IP không nằm trong danh sách cho phép: ghi log + báo Telegram (có dedupe).
@@ -238,16 +259,17 @@ router.post('/admin/send-otp', async (req, res) => {
       return res.status(401).json({ message: 'Tên đăng nhập hoặc mật khẩu không đúng' });
     }
 
-    // Kiểm tra IP trước khi gửi OTP và trước cả chế độ bypass OTP.
     const ip = getClientIp(req);
     const ipCheck = checkAdminIpAccess(user, ip);
-    if (!ipCheck.allowed) return blockAdminAccess(req, res, user, ip, ipCheck);
+    const ipApprovalRequired = !ipCheck.allowed;
 
     // ── DEV BYPASS: nếu admin_otp_enabled=false thì trả token luôn ──
+    // Khi IP chưa được phép, không bỏ qua OTP: phải xác minh qua email mới được thêm IP.
     const otpSetting = await SiteSetting.findOne({ key: 'admin_otp_enabled' });
     const otpBypassed = otpSetting && otpSetting.value === 'false';
 
     if (otpBypassed) {
+      if (ipApprovalRequired) return blockAdminAccess(req, res, user, ip, ipCheck);
       await markAdminLoginSuccess(req, res, user, ip);
       const token = generateToken(user._id);
       console.log(`[AUTH] ⚙️ OTP bypassed for admin ${normalizedUsername} (admin_otp_enabled=false)`);
@@ -259,6 +281,11 @@ router.post('/admin/send-otp', async (req, res) => {
       });
     }
 
+    // IP không xác định được / không hợp lệ thì không thể lưu vào allowedIps → chặn như cũ.
+    if (ipApprovalRequired && !isIP(ipCheck.ip)) {
+      return blockAdminAccess(req, res, user, ip, ipCheck);
+    }
+
     // Check resend cooldown
     const { canResend, waitSeconds } = getResendCooldown(normalizedUsername);
     if (!canResend) {
@@ -268,8 +295,8 @@ router.post('/admin/send-otp', async (req, res) => {
       });
     }
 
-    // Generate OTP
-    const { otp, expiresAt } = generateOTP(normalizedUsername);
+    // Generate OTP — gắn IP đã yêu cầu để mã chỉ duyệt được chính IP này
+    const { otp, expiresAt } = generateOTP(normalizedUsername, ipCheck.ip);
 
     // Gửi email qua EmailJS đến email admin cố định
     console.log(`\n[AUTH] 🔐 Bắt đầu gửi OTP cho admin: ${normalizedUsername}`);
@@ -300,9 +327,32 @@ router.post('/admin/send-otp', async (req, res) => {
       });
     }
 
+    // IP lạ: đã gửi OTP qua email → ghi log + báo Telegram để admin biết.
+    // IP chỉ được thêm vào allowedIps sau khi nhập đúng OTP ở /admin/verify-otp.
+    if (ipApprovalRequired) {
+      console.log(`[AUTH] ⚠️ IP lạ ${ipCheck.ip} cho admin ${normalizedUsername} — đã gửi OTP để xác minh`);
+      recordAdminAccess(req, res, {
+        eventType: 'ip_verification_sent',
+        adminId: user._id,
+        adminUsername: user.username,
+        reason: ipCheck.reason,
+        ip: ipCheck.ip,
+      });
+      notifyAdminAccess({
+        user,
+        ip: ipCheck.ip,
+        eventType: 'ip_verification_sent',
+        reason: ipCheck.reason,
+      }).catch((err) => console.error('[AdminAccess] Telegram notify failed:', err.message));
+    }
+
     res.json({
-      message: 'Mã OTP đã được gửi đến phamlongfco2623@gmail.com.',
+      message: ipApprovalRequired
+        ? `Mã OTP đã được gửi. Nhập đúng mã để tự động thêm IP ${ipCheck.ip} vào danh sách được phép.`
+        : 'Mã OTP đã được gửi đến phamlongfco2623@gmail.com.',
       expiresInSeconds: Math.floor((expiresAt - Date.now()) / 1000),
+      ipApprovalRequired,
+      pendingIp: ipApprovalRequired ? ipCheck.ip : undefined,
     });
   } catch (error) {
     if (error.status === 429) {
@@ -324,8 +374,8 @@ router.post('/admin/verify-otp', async (req, res) => {
 
     const normalizedUsername = username.toLowerCase().trim();
 
-    // Verify OTP
-    const { valid, reason } = verifyOTP(normalizedUsername, otp);
+    // Verify OTP (kèm IP đã yêu cầu mã để tránh dùng mã ở IP khác)
+    const { valid, reason, ip: otpIp } = verifyOTP(normalizedUsername, otp);
 
     if (!valid) {
       return res.status(401).json({ message: reason });
@@ -344,9 +394,40 @@ router.post('/admin/verify-otp', async (req, res) => {
 
     const ip = getClientIp(req);
     const ipCheck = checkAdminIpAccess(user, ip);
-    if (!ipCheck.allowed) return blockAdminAccess(req, res, user, ip, ipCheck);
+    let ipApproved = false;
 
-    await markAdminLoginSuccess(req, res, user, ip);
+    if (!ipCheck.allowed) {
+      // Mã OTP chỉ được dùng để duyệt chính IP đã yêu cầu gửi mã.
+      if (!isIP(ipCheck.ip) || !otpIp || otpIp !== ipCheck.ip) {
+        return blockAdminAccess(req, res, user, ip, {
+          ...ipCheck,
+          reason: 'Mã OTP không khớp với IP đã yêu cầu. Vui lòng gửi lại mã từ IP hiện tại.',
+        });
+      }
+
+      const approval = await approveNewAdminIp(user, ipCheck.ip);
+      if (!approval.ok) {
+        return blockAdminAccess(req, res, user, ip, { ...ipCheck, reason: approval.reason });
+      }
+
+      ipApproved = true;
+      console.log(`[Admin OTP] ✅ Đã tự động thêm IP ${ipCheck.ip} vào allowedIps của ${normalizedUsername}`);
+      recordAdminAccess(req, res, {
+        eventType: 'ip_approved',
+        adminId: user._id,
+        adminUsername: user.username,
+        reason: `IP ${ipCheck.ip} được tự động thêm vào danh sách cho phép sau khi xác minh OTP qua email.`,
+        ip: ipCheck.ip,
+      });
+      notifyAdminAccess({
+        user,
+        ip: ipCheck.ip,
+        eventType: 'ip_approved',
+        reason: 'Đã xác minh mã OTP qua email, tự động thêm IP vào danh sách cho phép.',
+      }).catch((err) => console.error('[AdminAccess] Telegram notify failed:', err.message));
+    }
+
+    await markAdminLoginSuccess(req, res, user, ipCheck.ip);
 
     // Generate JWT
     const token = generateToken(user._id);
@@ -354,9 +435,13 @@ router.post('/admin/verify-otp', async (req, res) => {
     console.log(`[Admin OTP] ✅ ${normalizedUsername} logged in successfully`);
 
     res.json({
-      message: 'Đăng nhập thành công!',
+      message: ipApproved
+        ? `Đăng nhập thành công! IP ${ipCheck.ip} đã được thêm vào danh sách IP được phép.`
+        : 'Đăng nhập thành công!',
       token,
       user: safeUser(user),
+      ipApproved,
+      approvedIp: ipApproved ? ipCheck.ip : undefined,
     });
   } catch (error) {
     console.error('Verify OTP error:', error);

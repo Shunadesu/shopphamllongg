@@ -14,7 +14,7 @@ const adminAccessLogSchema = new mongoose.Schema({
   },
   eventType: {
     type: String,
-    enum: ['request', 'login_success', 'access_blocked'],
+    enum: ['request', 'login_success', 'access_blocked', 'ip_verification_sent', 'ip_approved'],
     default: 'request'
   },
   reason: {

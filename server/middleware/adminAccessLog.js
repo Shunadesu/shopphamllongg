@@ -41,7 +41,7 @@ function getPathname(req) {
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @param {Object} options
- * @param {'request'|'login_success'|'access_blocked'} [options.eventType]
+ * @param {'request'|'login_success'|'access_blocked'|'ip_verification_sent'|'ip_approved'} [options.eventType]
  * @param {string|import('mongoose').Types.ObjectId} [options.adminId]
  * @param {string} [options.adminUsername]
  * @param {string} [options.reason]

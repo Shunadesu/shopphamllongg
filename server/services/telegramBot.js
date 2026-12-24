@@ -11,8 +11,8 @@ import { recordDepositApproved } from './dailyStats.js';
 let bot = null;
 let adminChatIds = [];
 
-// Dedupe thông báo bị chặn theo user+IP trong 5 phút để tránh spam khi
-// cùng một IP liên tục gọi API admin sau khi bị từ chối.
+// Dedupe thông báo bị chặn / IP lạ theo user+IP trong 5 phút để tránh spam
+// khi cùng một IP liên tục gọi API admin hoặc gửi lại OTP.
 const blockedNotifyCache = new Map();
 const BLOCKED_NOTIFY_TTL_MS = 5 * 60 * 1000;
 
@@ -537,15 +537,16 @@ export async function sendTelegramMessage(text, { silent = true } = {}) {
  * @param {Object} params
  * @param {Object} params.user - User doc/object (chỉ dùng username/_id)
  * @param {string} params.ip
- * @param {'login_success'|'access_blocked'|'request'} params.eventType
+ * @param {'login_success'|'access_blocked'|'ip_verification_sent'|'ip_approved'|'request'} params.eventType
  * @param {string} [params.reason]
  * @returns {Promise<boolean>}
  */
 export async function notifyAdminAccess({ user, ip = '', eventType = 'request', reason = '' } = {}) {
   const username = user?.username || 'unknown';
   const isBlocked = eventType === 'access_blocked';
+  const isNewIpNotice = eventType === 'ip_verification_sent';
 
-  if (isBlocked) {
+  if (isBlocked || isNewIpNotice) {
     const now = Date.now();
     const key = `${user?._id || username}|${ip}`;
     const lastSentAt = blockedNotifyCache.get(key);
@@ -566,7 +567,11 @@ export async function notifyAdminAccess({ user, ip = '', eventType = 'request', 
     ? '✅ ĐĂNG NHẬP ADMIN THÀNH CÔNG'
     : isBlocked
       ? '⛔ TRUY CẬP ADMIN BỊ CHẶN'
-      : '🔐 TRUY CẬP ADMIN';
+      : isNewIpNotice
+        ? '⚠️ IP MỚI ĐĂNG NHẬP — ĐÃ GỬI OTP XÁC MINH'
+        : eventType === 'ip_approved'
+          ? '🔓 IP MỚI ĐÃ ĐƯỢC THÊM VÀO DANH SÁCH CHO PHÉP'
+          : '🔐 TRUY CẬP ADMIN';
 
   const timeLine = new Date().toLocaleString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',

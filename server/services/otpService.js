@@ -1,8 +1,13 @@
 /**
  * OTP Service - In-memory OTP store
  * Key: username (lowercase)
- * Value: { otp, expiresAt, attempts }
+ * Value: { otp, expiresAt, attempts, ip }
+ *
+ * `ip` là IP đã yêu cầu gửi OTP — dùng để đảm bảo mã gửi qua email chỉ có
+ * thể duyệt chính IP đó, không thể chuyển sang một IP lạ khác để vượt giới hạn.
  */
+
+import { normalizeIp } from '../utils/clientIp.js';
 
 const otpStore = new Map();
 
@@ -54,7 +59,7 @@ function checkRateLimit(username) {
  * Generate OTP for a username
  * Returns { otp, expiresAt } or throws error if rate limited
  */
-function generateOTP(username) {
+function generateOTP(username, ip = '') {
   const normalized = username.toLowerCase().trim();
 
   // Rate limit check
@@ -73,6 +78,7 @@ function generateOTP(username) {
     expiresAt,
     attempts: 0,
     createdAt: Date.now(),
+    ip: normalizeIp(ip),
   });
 
   return { otp: code, expiresAt };
@@ -80,7 +86,7 @@ function generateOTP(username) {
 
 /**
  * Verify OTP for a username
- * Returns { valid: true } or { valid: false, reason: string }
+ * Returns { valid: true, ip } or { valid: false, reason: string }
  * Automatically invalidates after MAX_ATTEMPTS or after expiry
  */
 function verifyOTP(username, otp) {
@@ -118,7 +124,7 @@ function verifyOTP(username, otp) {
 
   // Success — invalidate OTP
   otpStore.delete(normalized);
-  return { valid: true };
+  return { valid: true, ip: data.ip || '' };
 }
 
 /**
@@ -146,7 +152,7 @@ function getOTPStatus(username) {
     return { exists: false };
   }
 
-  const { otp, ...rest } = data; // Don't expose OTP
+  const { otp, ip, ...rest } = data; // Don't expose OTP or bound IP
   return { exists: true, ...rest, remainingSeconds: Math.ceil(remainingMs / 1000) };
 }
 

@@ -18,12 +18,16 @@ const EVENT_COLORS = {
   request: 'bg-slate-700 text-slate-300',
   login_success: 'bg-green-500/20 text-green-400',
   access_blocked: 'bg-red-500/20 text-red-400',
+  ip_verification_sent: 'bg-amber-500/20 text-amber-400',
+  ip_approved: 'bg-cyan-500/20 text-cyan-400',
 };
 
 const EVENT_LABELS = {
   request: 'Yêu cầu',
   login_success: 'Đăng nhập',
   access_blocked: 'Bị chặn',
+  ip_verification_sent: 'Gửi OTP IP mới',
+  ip_approved: 'Duyệt IP mới',
 };
 
 function StatusBadge({ code }) {
@@ -129,6 +133,8 @@ export default function AdminAccessLog() {
             <option value="request">Yêu cầu API</option>
             <option value="login_success">Đăng nhập thành công</option>
             <option value="access_blocked">Truy cập bị chặn</option>
+            <option value="ip_verification_sent">Gửi OTP cho IP mới</option>
+            <option value="ip_approved">Đã duyệt IP mới</option>
           </select>
         </div>
 
