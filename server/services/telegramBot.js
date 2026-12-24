@@ -409,9 +409,37 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
         (userInfo.fullName ? ` <i>(${escapeHtml(userInfo.fullName)})</i>` : '')
       : '👤 Người mua: <i>không rõ</i>';
 
+    const formatAmount = (value) => `${(Number(value) || 0).toLocaleString('vi-VN')}đ`;
+    const getAccountPrice = (item) => Number(item.price ?? item.accountId?.price) || 0;
+
     const orderLine = `🧾 Mã đơn: <code>${escapeHtml(order.orderNumber)}</code>`;
-    const totalLine = `💵 Tổng tiền: <b>${(order.totalAmount || 0).toLocaleString('vi-VN')}đ</b>`;
+    const totalLine = `💵 Tổng tiền: <b>${formatAmount(order.totalAmount)}</b>`;
     const timeLine = `⏰ ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`;
+
+    // === Chi tiết từng tài khoản ngay trong tin nhắn ĐƠN HÀNG MỚI ===
+    const accountDetailLines = order.items
+      .map((item, idx) => {
+        const acc = item.accountId;
+        if (!acc) return null;
+
+        const idxLabel = order.items.length > 1 ? `${idx + 1}. ` : '';
+        const lines = [
+          `${idxLabel}📦 Tên acc: <b>${escapeHtml(acc.title || '(không tên)')}</b>`,
+        ];
+        if (acc.categoryId?.name) {
+          lines.push(`   🗂️ Danh mục: ${escapeHtml(acc.categoryId.name)}`);
+        }
+        lines.push(
+          `   🔖 Mã acc: <code>${escapeHtml(acc.code || '(chưa có mã)')}</code>`,
+          `   💰 Giá tài khoản: <b>${formatAmount(getAccountPrice(item))}</b>`
+        );
+        return lines.join('\n');
+      })
+      .filter(Boolean);
+
+    const detailsBlock = accountDetailLines.length > 0
+      ? ['━━━━━━━━━━━━━━━━━━', ...accountDetailLines].join('\n')
+      : '';
 
     // === Gửi header trước ===
     const header = [
@@ -421,11 +449,15 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
       buyerLine,
       totalLine,
       `📦 Số tài khoản: <b>${order.items.length}</b>`,
+      detailsBlock,
       timeLine,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
+
+    // Telegram giới hạn 4096 ký tự cho mỗi message
+    const finalHeader = header.length > 4090 ? header.slice(0, 4090) + '...' : header;
 
     await sendToAdmins({
-      text: header,
+      text: finalHeader,
       parse_mode: 'HTML',
     });
 
@@ -436,22 +468,29 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
       const acc = item.accountId;
       if (!acc) continue;
 
-      const codeLine = `🔖 Mã tài khoản: <b>${escapeHtml(acc.code || '(chưa có mã)')}</b>`;
-      const titleLine = acc.title ? `📦 Tên: ${escapeHtml(acc.title)}` : '';
-      const priceLine = `💰 Giá: <b>${(item.price || 0).toLocaleString('vi-VN')}đ</b>`;
+      const nameLine = `📦 Tên acc: <b>${escapeHtml(acc.title || '(không tên)')}</b>`;
+      const codeLine = `🔖 Mã acc: <code>${escapeHtml(acc.code || '(chưa có mã)')}</code>`;
+      const categoryLine = acc.categoryId?.name
+        ? `🗂️ Danh mục: ${escapeHtml(acc.categoryId.name)}`
+        : '';
+      const priceLine = `💰 Giá tài khoản: <b>${formatAmount(getAccountPrice(item))}</b>`;
+      const orderRefLine = `🧾 Mã đơn: <code>${escapeHtml(order.orderNumber)}</code>`;
       const idxLine = totalItems > 1 ? `\n<i>(${i + 1}/${totalItems})</i>` : '';
 
-      const caption = [codeLine, titleLine, priceLine, idxLine]
+      const caption = [orderRefLine, nameLine, codeLine, categoryLine, priceLine, idxLine]
         .filter(Boolean)
         .join('\n');
 
       // Telegram caption giới hạn 1024 chars — cắt nếu vượt
       const finalCaption = caption.length > 1024 ? caption.slice(0, 1020) + '...' : caption;
 
-      const photoUrl = firstImage
-        ? (firstImage.startsWith('http')
-            ? firstImage
-            : `${baseUrl.replace(/\/+$/, '')}${firstImage.startsWith('/') ? '' : '/'}${firstImage}`)
+      const rawFirstImage = Array.isArray(acc.images)
+        ? acc.images.find((img) => typeof img === 'string' && img.trim())
+        : (typeof acc.images?.[0] === 'string' ? acc.images[0] : '');
+      const photoUrl = rawFirstImage
+        ? (rawFirstImage.startsWith('http')
+            ? rawFirstImage
+            : `${baseUrl.replace(/\/+$/, '')}${rawFirstImage.startsWith('/') ? '' : '/'}${rawFirstImage}`)
         : null;
 
       // Gửi tới từng admin: ưu tiên photo, fallback text nếu ảnh lỗi/không có.
