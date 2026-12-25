@@ -1,17 +1,11 @@
-import { useEffect, useMemo, useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
 import { useAccountListStore, accountListParamsKey } from '../store/data/accountListStore';
 import { useAccountDetailStore } from '../store/data/accountDetailStore';
 
 export function useAccountList(params = {}) {
-  const key = useMemo(() => accountListParamsKey(params), [
-    params.search,
-    params.minPrice,
-    params.maxPrice,
-    params.page,
-    params.limit,
-    params.category,
-    params.status,
-  ]);
+  // Tính key từ TOÀN BỘ params mỗi render: tránh sót tham số trong dependency
+  // array (trước đây thiếu sortBy/subcategory nên đổi sắp xếp không gọi lại API).
+  const key = accountListParamsKey(params);
   const entry = useAccountListStore((s) => s.byFilter[key]);
   const loading = useAccountListStore((s) => s.loading[key]);
   const loadingMore = useAccountListStore((s) => s.loadingMore[key]);
