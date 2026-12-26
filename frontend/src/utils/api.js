@@ -1,6 +1,7 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { emitAuthError } from './authEvents';
+import { getAccessToken, getRefreshToken, getDeviceId, setTokens, clearTokens } from './authTokens';
 
 // Use relative path for proxy in dev, or full URL for production
 const isDev = import.meta.env.DEV;
@@ -53,9 +54,10 @@ api.interceptors.request.use(
     if (import.meta.env.DEV) {
       console.log(`[API Request] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
     }
-    const token = localStorage.getItem('token');
+    const token = getAccessToken();
     const isAuthRequest = config.url?.includes('/auth/login') || config.url?.includes('/auth/register');
-    
+    config.headers['X-Device-Id'] = getDeviceId();
+
     // Skip protected endpoints when there's no token to avoid noisy 401s in DevTools
     if (!token && !isAuthRequest) {
       const protectedPrefixes = [
@@ -88,37 +90,59 @@ api.interceptors.request.use(
   }
 );
 
-// Handle response errors
-// Dùng localStorage thay vì module-level var để guard persist khi user navigate sang trang mới
-// (bundle reload không reset localStorage).
+// Handle response errors —refresh access token khi hết hạn, logout khi không thể xoay vòng.
 const LOGOUT_COOLDOWN_MS = 5000;
 const LOGOUT_KEY = '_authLogoutAt';
-const TOKEN_KEY = 'token';
+
+// Single-flight refresh: nhiều request 401 đồng thời chỉ gọi /auth/refresh 1 lần.
+let _refreshPromise = null;
+
+function tryRefreshSession() {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return Promise.resolve(false);
+
+  if (!_refreshPromise) {
+    _refreshPromise = api
+      .post('/auth/refresh', { refreshToken, deviceId: getDeviceId() }, { __isRefreshCall: true })
+      .then((res) => {
+        setTokens({ token: res.data.token, refreshToken: res.data.refreshToken });
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        _refreshPromise = null;
+      });
+  }
+  return _refreshPromise;
+}
+
+function forceLogout(message) {
+  const now = Date.now();
+  const lastAt = parseInt(localStorage.getItem(LOGOUT_KEY) || '0', 10);
+  if (now - lastAt > LOGOUT_COOLDOWN_MS) {
+    localStorage.setItem(LOGOUT_KEY, String(now));
+    emitAuthError(); // → authStore.logout() thông qua authEvents bus
+    toast.error(message);
+  }
+  clearTokens();
+}
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     if (error.response?.status === 401) {
       const url = error.config?.url || '';
 
-      // Không tự logout khi 401 đến từ chính các endpoint auth công khai
-      // (vd: nhập sai mật khẩu ở /auth/login, username đã tồn tại ở /auth/register).
-      if (url.includes('/auth/login') || url.includes('/auth/register')) {
+      // Không tự logout khi 401 đến từ endpoint auth công khai.
+      if (url.includes('/auth/login') || url.includes('/auth/register') || error.config?.__isRefreshCall) {
         return Promise.reject(error);
       }
 
-      // Chống toast spam khi nhiều request fail đồng thời.
-      // Dùng localStorage.getItem thay vì module var để persist qua page navigation.
-      const now = Date.now();
-      const lastAt = parseInt(localStorage.getItem(LOGOUT_KEY) || '0', 10);
-      if (now - lastAt > LOGOUT_COOLDOWN_MS) {
-        localStorage.setItem(LOGOUT_KEY, String(now));
-        emitAuthError(); // → authStore.logout() thông qua authEvents bus
-        toast.error('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
+      if (!error.config?.__retryAfterRefresh && (await tryRefreshSession())) {
+        return api({ ...error.config, __retryAfterRefresh: true });
       }
 
-      // Luôn dọn token để request kế tiếp không lặp lại 401.
-      localStorage.removeItem(TOKEN_KEY);
+      forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
     }
     return Promise.reject(error);
   }

@@ -70,6 +70,51 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  // Các IP đã từng đọc credentials hợp lệ của user (đối chiếu "IP quen").
+  trustedIps: {
+    type: [String],
+    default: []
+  },
+  // Tăng khi revoke toàn bộ phiên (đăng xuất mọi thiết bị / phát hiện lạm dụng refresh).
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
+  // Refresh token dạng hash (SHA-256), dùng để xoay vòng và thu hồi từng thiết bị.
+  sessions: [{
+    tokenHash: {
+      type: String,
+      required: true
+    },
+    deviceId: {
+      type: String,
+      default: ''
+    },
+    ip: {
+      type: String,
+      default: ''
+    },
+    userAgent: {
+      type: String,
+      default: ''
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now
+    },
+    lastUsedAt: {
+      type: Date,
+      default: Date.now
+    },
+    expiresAt: {
+      type: Date,
+      required: true
+    },
+    revokedAt: {
+      type: Date,
+      default: null
+    }
+  }],
   purchaseHistory: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Order'

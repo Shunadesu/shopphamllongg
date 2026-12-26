@@ -378,7 +378,7 @@ async function handleCallbackQuery(ctx) {
  *                                          (mặc định lấy từ PUBLIC_BASE_URL env,
  *                                          fallback https://phamlongfco.online)
  */
-export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
+export async function sendPurchaseNotification({ order, publicBaseUrl, ip = '', userAgent = '' } = {}) {
   if (!bot || adminChatIds.length === 0) return;
   if (!order || !Array.isArray(order.items) || order.items.length === 0) return;
 
@@ -415,6 +415,8 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
     const orderLine = `🧾 Mã đơn: <code>${escapeHtml(order.orderNumber)}</code>`;
     const totalLine = `💵 Tổng tiền: <b>${formatAmount(order.totalAmount)}</b>`;
     const timeLine = `⏰ ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`;
+    const ipLine = ip ? `🌐 <b>IP mua:</b> <code>${escapeHtml(ip)}</code>` : '';
+    const uaLine = userAgent ? `🖥 <b>Thiết bị:</b> ${escapeHtml(userAgent)}` : '';
 
     // === Chi tiết từng tài khoản ngay trong tin nhắn ĐƠN HÀNG MỚI ===
     const accountDetailLines = order.items
@@ -448,6 +450,8 @@ export async function sendPurchaseNotification({ order, publicBaseUrl } = {}) {
       orderLine,
       buyerLine,
       totalLine,
+      ipLine,
+      uaLine,
       `📦 Số tài khoản: <b>${order.items.length}</b>`,
       detailsBlock,
       timeLine,
@@ -625,6 +629,93 @@ export async function notifyAdminAccess({ user, ip = '', eventType = 'request', 
   ];
 
   if (reason) lines.push(`📝 Lý do: ${escapeHtml(reason)}`);
+
+  return sendTelegramMessage(lines.join('\n'));
+}
+
+// Dedupe cảnh báo IP mới khi xem/copy credentials theo user+IP+action (5 phút).
+const credentialNotifyCache = new Map();
+const CREDENTIAL_NOTIFY_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Cảnh báo khi người mua xem/copy credentials từ IP chưa từng thấy.
+ * Chỉ gửi cho các lượt isNewIp; lượt cùng IP đã quen không gọi hàm này.
+ * Không bao giờ đưa username/password của tài khoản game vào nội dung.
+ */
+export async function notifyCredentialAccess({ user, order, account, action = 'reveal', ip = '', userAgent = '' } = {}) {
+  const now = Date.now();
+  const key = `${user?._id || user?.username || 'unknown'}|${ip}|${action}`;
+  const lastSentAt = credentialNotifyCache.get(key);
+  if (lastSentAt && now - lastSentAt < CREDENTIAL_NOTIFY_TTL_MS) return false;
+  credentialNotifyCache.set(key, now);
+  if (credentialNotifyCache.size > 500) {
+    for (const [k, ts] of credentialNotifyCache) {
+      if (now - ts >= CREDENTIAL_NOTIFY_TTL_MS) credentialNotifyCache.delete(k);
+    }
+  }
+
+  const actionLabel = action === 'copy' ? 'COPY' : 'XEM';
+  const timeLine = new Date().toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour12: false,
+  });
+
+  const lines = [
+    `⚠️ <b>IP MỚI ĐỌC THÔNG TIN TÀI KHOẢN (${actionLabel})</b>`,
+    `👤 Người mua: <b>${escapeHtml(user?.username || 'unknown')}</b>`,
+    `🧾 Mã đơn: <code>${escapeHtml(order?.orderNumber || 'N/A')}</code>`,
+    `📦 Mã acc: <code>${escapeHtml(account?.code || 'N/A')}</code>`,
+    `🌐 IP hiện tại: <code>${escapeHtml(ip || 'unknown')}</code>`,
+    userAgent ? `🖥 Thiết bị: ${escapeHtml(userAgent)}` : '',
+    `⏰ Thời gian: ${timeLine}`,
+  ].filter(Boolean);
+
+  return sendTelegramMessage(lines.join('\n'));
+}
+
+/**
+ * Báo kết quả kiểm tra đăng nhập tài khoản kho (tự động hoặc xác nhận tay).
+ * Chỉ gửi metadata + lý do, KHÔNG BAO GIỜ gửi username/password/password2/OTP.
+ *
+ * @param {Object} params
+ * @param {Object} params.account - GameAccount doc/object
+ * @param {{status: string, reason?: string, durationMs?: number}} params.result
+ * @param {'auto'|'manual'} [params.method]
+ * @param {Object} [params.admin] - User doc/object (chỉ dùng username)
+ */
+export async function notifyAccountVerification({ account, result = {}, method = 'auto', admin = null } = {}) {
+  const status = result.status || 'error';
+  const title = ['ok', 'manual_ok'].includes(status)
+    ? '✅ KIỂM TRA ĐĂNG NHẬP THÀNH CÔNG'
+    : status === 'needs_manual'
+      ? '⚠️ CẦN XÁC MINH ĐĂNG NHẬP THỦ CÔNG'
+      : status === 'error'
+        ? '⚠️ LỖI KIỂM TRA ĐĂNG NHẬP TỰ ĐỘNG'
+        : '❌ KIỂM TRA ĐĂNG NHẬP THẤT BẠI';
+
+  const timeLine = new Date().toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour12: false,
+  });
+
+  const lines = [
+    `<b>${title}</b>`,
+    `🔖 Mã acc: <code>${escapeHtml(account?.code || 'N/A')}</code>`,
+    `📦 Tên acc: <b>${escapeHtml(account?.title || '(không tên)')}</b>`,
+  ];
+
+  if (account?.categoryId?.name) {
+    lines.push(`🗂️ Danh mục: ${escapeHtml(account.categoryId.name)}`);
+  }
+  lines.push(`🔧 Hình thức: ${method === 'manual' ? 'Xác nhận thủ công' : 'Tự động (Playwright)'}`);
+  lines.push(`📝 Kết quả: ${escapeHtml(result.reason || status)}`);
+  if (Number.isFinite(result.durationMs)) {
+    lines.push(`⏱ Thời gian kiểm tra: ${result.durationMs}ms`);
+  }
+  if (admin?.username) {
+    lines.push(`👤 Thực hiện bởi: <b>${escapeHtml(admin.username)}</b>`);
+  }
+  lines.push(`🕒 ${timeLine}`);
 
   return sendTelegramMessage(lines.join('\n'));
 }

@@ -24,6 +24,12 @@ export const auth = async (req, res, next) => {
       return res.status(401).json({ message: 'Tài khoản đã bị khóa' });
     }
 
+    // Revoke tức thời (đăng xuất mọi thiết bị / phát hiện lạm dụng refresh)
+    // có hiệu lực ngay cả khi access JWT chưa hết hạn.
+    if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
+      return res.status(401).json({ message: 'Phiên đăng nhập đã bị thu hồi' });
+    }
+
     req.user = user;
     next();
   } catch (error) {

@@ -87,6 +87,30 @@ const gameAccountSchema = new mongoose.Schema({
     enum: ['available', 'sold', 'reserved'],
     default: 'available'
   },
+  // Kết quả kiểm tra đăng nhập trước khi giao acc. Không lưu credentials hay OTP.
+  verificationStatus: {
+    type: String,
+    enum: ['unchecked', 'ok', 'failed', 'needs_manual', 'manual_ok', 'manual_failed', 'error'],
+    default: 'unchecked'
+  },
+  verificationMethod: {
+    type: String,
+    enum: ['auto', 'manual'],
+    default: null
+  },
+  verificationNote: {
+    type: String,
+    default: ''
+  },
+  lastVerifiedAt: {
+    type: Date,
+    default: null
+  },
+  verifiedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
   soldTo: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -117,6 +141,7 @@ gameAccountSchema.index({ status: 1, price: 1 });
 gameAccountSchema.index({ status: 1, categoryId: 1, createdAt: -1 });
 gameAccountSchema.index({ status: 1, categoryId: 1, price: 1 });
 gameAccountSchema.index({ subcategoryId: 1, status: 1 });
+gameAccountSchema.index({ status: 1, verificationStatus: 1 });
 
 // Tự sinh mã cố định "TÀI KHOẢN FO4 #{globalSeq}" khi tạo mới mà không có
 // code do admin cung cấp. Sequence lấy từ Counter (atomic $inc) để đảm bảo

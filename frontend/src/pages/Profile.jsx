@@ -14,6 +14,9 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { getImageUrl } from '../utils/api';
+import api from '../utils/api';
+import { useAuthStore } from '../store/authStore';
+import CredentialsPanel from '../components/AccountCredentials';
 import LazyImage from '../components/LazyImage';
 import {
   FiUser,
@@ -32,12 +35,8 @@ import {
   FiArrowRight,
   FiArrowLeft,
   FiX,
-  FiCopy,
-  FiEye,
-  FiEyeOff,
   FiTag,
   FiServer,
-  FiLock,
   FiInfo,
   FiCalendar,
   FiTrash2,
@@ -106,6 +105,7 @@ const Profile = () => {
   const isOrderDetailView = viewParam === 'order-detail';
   const isPurchasedView = viewParam === 'purchased-accounts';
   const isDepositsView = viewParam === 'deposits';
+  const isCredentialLogsView = viewParam === 'credential-logs';
   const isPoliciesView = viewParam === 'policies';
 
   const [activeTab, setActiveTab] = useState('info');
@@ -129,6 +129,7 @@ const Profile = () => {
     ? 'Chi tiết đơn hàng'
     : isOrdersView ? 'Đơn Hàng Của Tôi'
     : isPurchasedView ? 'Tài khoản đã mua'
+    : isCredentialLogsView ? 'Lịch sử xem tài khoản'
     : isDepositsView ? 'Lịch sử nạp tiền'
     : isDepositView ? 'Nạp tiền ngân hàng'
     : isCardDepositView ? 'Nạp thẻ cào'
@@ -161,6 +162,8 @@ const Profile = () => {
               />
             ) : isPurchasedView ? (
               <PurchasedAccountsSection />
+            ) : isCredentialLogsView ? (
+              <CredentialLogsSection />
             ) : isDepositsView ? (
               <DepositsSection
                 onDeposit={() => navigateTo({ view: 'deposit' })}
@@ -359,6 +362,8 @@ const DefaultProfileView = ({ user, isLoading, activeTab, setActiveTab, navigate
                   <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">Lịch sử mua hàng</p>
                 </button>
               </div>
+
+              <SessionsSection />
             </div>
           )}
 
@@ -604,16 +609,7 @@ const OrderCard = ({ order, onOpenDetail }) => (
 // Order Detail Section
 // ════════════════════════════════════════════════════════════════
 const OrderDetailSection = ({ orderId, onBack }) => {
-  const [showPasswords, setShowPasswords] = useState({});
   const { data: order, loading: isLoading } = useOrderDetail(orderId);
-
-  const copyToClipboard = (text, label) => {
-    navigator.clipboard.writeText(text).then(() => toast.success(`Đã copy ${label}`));
-  };
-
-  const togglePassword = (accountId) => {
-    setShowPasswords((prev) => ({ ...prev, [accountId]: !prev[accountId] }));
-  };
 
   if (isLoading) return <OrderDetailSkeleton />;
 
@@ -691,10 +687,8 @@ const OrderDetailSection = ({ orderId, onBack }) => {
                   <AccountItem
                     key={idx}
                     item={item}
+                    orderId={order._id}
                     orderStatus={order.status}
-                    showPasswords={showPasswords}
-                    onTogglePassword={togglePassword}
-                    onCopy={copyToClipboard}
                   />
                 )
               ))}
@@ -763,9 +757,8 @@ const OrderDetailSection = ({ orderId, onBack }) => {
 };
 
 // ── AccountItem (credential reveal) ───────────────────────────
-const AccountItem = ({ item, orderStatus, showPasswords, onTogglePassword, onCopy }) => {
+const AccountItem = ({ item, orderId, orderStatus }) => {
   const acc = item.accountId;
-  const visible = showPasswords[acc._id];
   const isCompleted = orderStatus === 'completed';
 
   return (
@@ -800,92 +793,22 @@ const AccountItem = ({ item, orderStatus, showPasswords, onTogglePassword, onCop
         </div>
       </div>
 
-      {isCompleted && (acc.username || acc.password) && (
-        <div className="rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-4 space-y-3">
-          <div className="flex items-center gap-2 mb-1">
-            <FiLock className="w-4 h-4 text-green-400" />
-            <span className="text-green-400 text-sm font-bold">Thông tin tài khoản</span>
-          </div>
-
-          {acc.username && (
-            <CredentialRow
-              label="Tài khoản"
-              value={acc.username}
-              canReveal={false}
-              onCopy={() => onCopy(acc.username, 'tài khoản')}
-            />
-          )}
-          {acc.password && (
-            <CredentialRow
-              label="Mật khẩu"
-              value={acc.password}
-              visible={visible}
-              canReveal={true}
-              onReveal={() => onTogglePassword(acc._id)}
-              onCopy={() => onCopy(acc.password, 'mật khẩu')}
-            />
-          )}
-          {acc.password2 && (
-            <CredentialRow
-              label="Mật khẩu 2"
-              value={acc.password2}
-              visible={visible}
-              canReveal={true}
-              onReveal={() => onTogglePassword(acc._id)}
-              onCopy={() => onCopy(acc.password2, 'mật khẩu 2')}
-            />
-          )}
-          {acc.additionalInfo && (
-            <div>
-              <p className="text-slate-500 dark:text-slate-500 text-xs mb-1 font-medium">Thông tin thêm</p>
-              <p className="text-slate-700 dark:text-slate-300 text-sm whitespace-pre-line bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 border border-slate-200 dark:border-slate-700">
-                {acc.additionalInfo}
-              </p>
-            </div>
-          )}
-        </div>
+      {isCompleted && (
+        <CredentialsPanel
+          orderId={orderId}
+          accountId={acc._id}
+          hasCredentials={acc.hasCredentials ?? Boolean(acc.username)}
+          additionalInfo={acc.additionalInfo}
+        />
       )}
     </div>
   );
 };
 
-const CredentialRow = ({ label, value, visible, canReveal, onReveal, onCopy }) => (
-  <div>
-    <p className="text-slate-500 dark:text-slate-500 text-xs mb-1 font-medium">{label}</p>
-    <div className="flex items-center gap-2">
-      <input
-        type={canReveal && !visible ? 'password' : 'text'}
-        value={value}
-        readOnly
-        className="input-field flex-1 !py-2.5 !px-3 text-sm"
-      />
-      {canReveal && (
-        <button
-          type="button"
-          onClick={onReveal}
-          className="p-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 rounded-lg transition-colors shrink-0"
-          title={visible ? 'Ẩn' : 'Hiện'}
-        >
-          {visible ? <FiEyeOff className="w-4 h-4 text-slate-700 dark:text-slate-300" /> : <FiEye className="w-4 h-4 text-slate-700 dark:text-slate-300" />}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onCopy}
-        className="p-2.5 bg-primary hover:bg-primary-dark rounded-lg transition-colors shrink-0"
-        title="Copy"
-      >
-        <FiCopy className="w-4 h-4 text-white" />
-      </button>
-    </div>
-  </div>
-);
-
 // ════════════════════════════════════════════════════════════════
 // Purchased Accounts Section
 // ════════════════════════════════════════════════════════════════
 const PurchasedAccountsSection = () => {
-  const [showPasswords, setShowPasswords] = useState({});
   const { data: accounts, loading: isLoading } = usePurchasedAccounts();
 
   const groupedAccounts = useMemo(() => {
@@ -941,8 +864,6 @@ const PurchasedAccountsSection = () => {
                   <PurchasedAccountItem
                     key={item.account._id}
                     item={item}
-                    showPasswords={showPasswords}
-                    setShowPasswords={setShowPasswords}
                   />
                 ))}
               </div>
@@ -954,14 +875,8 @@ const PurchasedAccountsSection = () => {
   );
 };
 
-const PurchasedAccountItem = ({ item, showPasswords, setShowPasswords }) => {
+const PurchasedAccountItem = ({ item }) => {
   const acc = item.account;
-  const copyToClipboard = (text, label) => {
-    navigator.clipboard.writeText(text);
-    toast.success(`Đã copy ${label}`);
-  };
-  const toggle = (id) => setShowPasswords((p) => ({ ...p, [id]: !p[id] }));
-  const visible = showPasswords[acc._id];
 
   return (
     <div className="bg-slate-100 dark:bg-slate-800/50 rounded-lg p-4">
@@ -994,45 +909,14 @@ const PurchasedAccountItem = ({ item, showPasswords, setShowPasswords }) => {
                 )}
               </div>
             </div>
-            {/* <span className="text-primary font-bold text-lg shrink-0">{acc.price?.toLocaleString('vi-VN')}đ</span> */}
           </div>
 
-          <div className="bg-slate-50 dark:bg-dark-lighter rounded-lg p-4 space-y-3 border border-slate-200 dark:border-transparent">
-            <p className="text-green-500 dark:text-green-400 font-semibold text-sm flex items-center">
-              <span className="w-2 h-2 bg-green-500 dark:bg-green-400 rounded-full mr-2"></span>
-              Thông tin tài khoản
-            </p>
-            <CredentialRow
-              label="Tài khoản"
-              value={acc.username}
-              canReveal={false}
-              onCopy={() => copyToClipboard(acc.username, 'tài khoản')}
-            />
-            <CredentialRow
-              label="Mật khẩu"
-              value={acc.password}
-              visible={visible}
-              canReveal={true}
-              onReveal={() => toggle(acc._id)}
-              onCopy={() => copyToClipboard(acc.password, 'mật khẩu')}
-            />
-            {acc.password2 && (
-              <CredentialRow
-                label="Mật khẩu 2"
-                value={acc.password2}
-                visible={showPasswords[`${acc._id}_2`]}
-                canReveal={true}
-                onReveal={() => toggle(`${acc._id}_2`)}
-                onCopy={() => copyToClipboard(acc.password2, 'mật khẩu 2')}
-              />
-            )}
-            {acc.additionalInfo && (
-              <div>
-                <p className="text-slate-500 dark:text-slate-400 text-xs mb-1">Thông tin thêm</p>
-                <p className="text-slate-700 dark:text-slate-300 text-sm whitespace-pre-line">{acc.additionalInfo}</p>
-              </div>
-            )}
-          </div>
+          <CredentialsPanel
+            orderId={item.orderId}
+            accountId={acc._id}
+            hasCredentials={acc.hasCredentials}
+            additionalInfo={acc.additionalInfo}
+          />
         </div>
       </div>
     </div>
@@ -1156,6 +1040,174 @@ const DepositsSection = ({ onDeposit }) => {
 };
 
 // ════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════
+// Credential Logs Section (tự kiểm tra lượt xem/copy credentials)
+// ════════════════════════════════════════════════════════════════
+const CredentialLogsSection = () => {
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState({ logs: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api.get('/orders/credential-logs', { params: { page, limit: 20 } })
+      .then((res) => { if (alive) setData(res.data); })
+      .catch(() => { if (alive) toast.error('Không thể tải lịch sử truy cập'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [page]);
+
+  return (
+    <>
+      <div className="bg-white dark:bg-dark-light border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+        <h1 className="text-2xl font-black text-slate-900 dark:text-white mb-1">Lịch sử xem tài khoản</h1>
+        <p className="text-slate-500 dark:text-slate-400 text-sm">
+          Mọi lượt Hiện/Copy thông tin đăng nhập đều được ghi lại. Nếu thấy IP hoặc thiết bị lạ, hãy đăng xuất mọi thiết bị và đổi mật khẩu game.
+        </p>
+      </div>
+
+      {loading ? (
+        <ContentSkeleton />
+      ) : data.logs.length === 0 ? (
+        <div className="card p-10 text-center text-slate-500">Chưa có lượt xem/copy thông tin tài khoản nào.</div>
+      ) : (
+        <div className="card overflow-hidden p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-700">
+                  <th className="text-left px-4 py-3 text-slate-500 font-semibold">Thời gian</th>
+                  <th className="text-left px-4 py-3 text-slate-500 font-semibold">Tài khoản</th>
+                  <th className="text-left px-4 py-3 text-slate-500 font-semibold">Hành động</th>
+                  <th className="text-left px-4 py-3 text-slate-500 font-semibold">IP</th>
+                  <th className="text-left px-4 py-3 text-slate-500 font-semibold">Thiết bị</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.logs.map((log) => (
+                  <tr key={log._id} className="border-b border-slate-100 dark:border-slate-800 last:border-0">
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                      {format(new Date(log.createdAt), 'dd/MM/yyyy HH:mm:ss', { locale: vi })}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-slate-900 dark:text-white font-medium line-clamp-1">{log.accountTitle}</p>
+                      <p className="text-xs text-slate-500">{log.orderNumber}</p>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="px-2 py-1 rounded text-xs font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                        {log.action === 'copy' ? 'Copy' : 'Hiện'}
+                      </span>
+                      {log.isNewIp && (
+                        <span className="ml-1.5 px-2 py-1 rounded text-xs font-semibold bg-amber-500/20 text-amber-500">
+                          IP mới
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{log.ip || '—'}</td>
+                    <td className="px-4 py-3 text-xs text-slate-500 max-w-[220px] truncate" title={log.userAgent}>
+                      {log.userAgent || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {data.pagination.pages > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="text-sm text-primary disabled:opacity-40"
+              >
+                ← Trước
+              </button>
+              <span className="text-xs text-slate-500">Trang {page} / {data.pagination.pages}</span>
+              <button
+                type="button"
+                disabled={page >= data.pagination.pages}
+                onClick={() => setPage((p) => p + 1)}
+                className="text-sm text-primary disabled:opacity-40"
+              >
+                Sau →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+};
+
+// ════════════════════════════════════════════════════════════════
+// Active Sessions Section (đăng xuất mọi thiết bị)
+// ════════════════════════════════════════════════════════════════
+const SessionsSection = () => {
+  const [sessions, setSessions] = useState([]);
+  const [currentDeviceId, setCurrentDeviceId] = useState('');
+  const logoutAll = useAuthStore((s) => s.logoutAll);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.get('/auth/sessions')
+      .then((res) => {
+        setSessions(res.data?.sessions || []);
+        setCurrentDeviceId(res.data?.currentDeviceId || '');
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLogoutAll = async () => {
+    if (!window.confirm('Đăng xuất trên mọi thiết bị? Bạn sẽ phải đăng nhập lại.')) return;
+    setBusy(true);
+    try {
+      await logoutAll();
+      toast.success('Đã đăng xuất trên mọi thiết bị');
+    } catch {
+      toast.error('Không thể đăng xuất mọi thiết bị');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card p-6 mt-4">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 className="text-slate-900 dark:text-white font-bold text-base">Phiên đăng nhập</h3>
+          <p className="text-slate-500 dark:text-slate-400 text-xs">{sessions.length} thiết bị đang hoạt động</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogoutAll}
+          disabled={busy}
+          className="px-3 py-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-500 text-xs font-semibold transition disabled:opacity-50"
+        >
+          {busy ? 'Đang xử lý...' : 'Đăng xuất mọi thiết bị'}
+        </button>
+      </div>
+      <div className="space-y-2">
+        {sessions.map((s, idx) => (
+          <div key={`${s.deviceId}-${idx}`} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-100 dark:bg-slate-800/60 text-xs">
+            <div className="min-w-0">
+              <p className="text-slate-700 dark:text-slate-300 truncate">
+                {s.userAgent || 'Thiết bị không xác định'}
+              </p>
+              <p className="text-slate-500 mt-0.5">
+                IP: {s.ip || '—'} · Hoạt động gần nhất: {format(new Date(s.lastUsedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+              </p>
+            </div>
+            {s.deviceId && s.deviceId === currentDeviceId && (
+              <span className="shrink-0 px-2 py-1 rounded bg-green-500/15 text-green-500 font-semibold">Thiết bị này</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 // Shared Empty State
 // ════════════════════════════════════════════════════════════════
 const EmptyState = ({ icon: Icon, title, desc, ctaLabel, ctaHref, onClick }) => (

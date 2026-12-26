@@ -14,12 +14,17 @@ import SpinReward from '../models/SpinReward.js';
 import SpinHistory from '../models/SpinHistory.js';
 import AdminAccessLog from '../models/AdminAccessLog.js';
 import WebhookLog from '../models/WebhookLog.js';
+import CredentialAccessLog from '../models/CredentialAccessLog.js';
 import { adminAuth } from '../middleware/auth.js';
+import { verifyLimiter } from '../middleware/rateLimiter.js';
 import { encrypt, decrypt } from '../utils/encryption.js';
-import { getClientIp } from '../utils/clientIp.js';
+import { getClientIp, shortenUserAgent } from '../utils/clientIp.js';
 import { parseAllowedIps, checkAdminIpAccess, MAX_ALLOWED_IPS } from '../utils/ipAccess.js';
 import { calculateSpinsAwarded } from '../utils/spinLogic.js';
 import { recordOrderCompleted, revertOrderStats, recordDepositApproved } from '../services/dailyStats.js';
+import { recordCredentialAccess, logAdminCredentialViews } from '../utils/credentialAccess.js';
+import { verifyAccountByBrowser } from '../services/accountVerifier.js';
+import { notifyAccountVerification } from '../services/telegramBot.js';
 
 const router = express.Router();
 
@@ -295,13 +300,16 @@ router.get('/accounts', adminAuth, async (req, res) => {
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const accounts = await GameAccount.find(query)
-      .populate('categoryId', 'name')
-      .populate('subcategoryId', 'name')
-      .populate('soldTo', 'fullName username')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit));
+    const [accounts, total] = await Promise.all([
+      GameAccount.find(query)
+        .populate('categoryId', 'name')
+        .populate('subcategoryId', 'name')
+        .populate('soldTo', 'fullName username')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit)),
+      GameAccount.countDocuments(query),
+    ]);
 
     // Decrypt credentials for display
     const accountsWithDecrypted = accounts.map(acc => {
@@ -321,7 +329,7 @@ router.get('/accounts', adminAuth, async (req, res) => {
       return accObj;
     });
 
-    const total = await GameAccount.countDocuments(query);
+    logAdminCredentialViews(req, req.user._id, accountsWithDecrypted.map((a) => ({ _id: a._id })));
 
     res.json({
       accounts: accountsWithDecrypted,
@@ -443,9 +451,141 @@ router.post('/accounts', adminAuth, async (req, res) => {
     accountObj.password2 = accountObj.password2 ? decrypt(accountObj.password2) : '';
 
     res.status(201).json(accountObj);
+
+    // Kiểm tra đăng nhập nền sau khi tạo acc; kết quả được báo qua Telegram.
+    // Chạy fire-and-forget để không làm chậm response tạo tài khoản.
+    verifyAccountByBrowser(account)
+      .then((result) => persistAccountVerification({
+        account,
+        result,
+        method: 'auto',
+        admin: req.user,
+        req,
+      }))
+      .catch((err) => console.error('[Verify] create-account auto check failed:', err.message));
   } catch (error) {
     console.error('Create account error:', error);
     res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+/**
+ * Lưu kết quả kiểm tra đăng nhập vào GameAccount, ghi audit và báo Telegram.
+ * Không lưu/gửi credentials — chỉ lưu trạng thái, lý do, thời gian và người thực hiện.
+ */
+async function persistAccountVerification({ account, result, method, admin = null, req }) {
+  const status = result?.status || 'error';
+  account.verificationStatus = status;
+  account.verificationMethod = method;
+  account.verificationNote = String(result?.reason || '').slice(0, 500);
+  account.lastVerifiedAt = new Date();
+  account.verifiedBy = admin?._id || null;
+
+  console.log(`[Verify][${account.code || account._id}] Lưu kết quả: ${status} | ${method} | ${String(account.verificationNote || '').slice(0, 200)}`);
+
+  // Tránh lỗi cast khi document đang ở trạng thái populated (sau khi tạo acc).
+  account.depopulate('categoryId');
+  await account.save();
+  await account.populate('categoryId', 'name');
+
+  await CredentialAccessLog.create({
+    accountId: account._id,
+    adminId: admin?._id || null,
+    userId: null,
+    action: 'verify',
+    ip: getClientIp(req),
+    userAgent: shortenUserAgent(req.headers?.['user-agent'] || ''),
+    isNewIp: false,
+  });
+
+  try {
+    await notifyAccountVerification({
+      account,
+      result,
+      method,
+      admin,
+    });
+  } catch (err) {
+    console.error('[Verify] Telegram notify failed:', err.message);
+  }
+
+  return {
+    verificationStatus: status,
+    verificationNote: account.verificationNote,
+    verificationMethod: method,
+    lastVerifiedAt: account.lastVerifiedAt,
+  };
+}
+
+// Kiểm tra đăng nhập tự động 1 tài khoản kho (Playwright), báo kết quả qua Telegram.
+router.post('/accounts/:id/verify', adminAuth, verifyLimiter, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'ID tài khoản không hợp lệ' });
+    }
+    const account = await GameAccount.findById(req.params.id);
+    if (!account) {
+      return res.status(404).json({ message: 'Tài khoản không tồn tại' });
+    }
+
+    const result = await verifyAccountByBrowser(account);
+    const summary = await persistAccountVerification({
+      account,
+      result,
+      method: 'auto',
+      admin: req.user,
+      req,
+    });
+
+    res.json({
+      message: result.status === 'needs_manual'
+        ? 'Cần xác minh thủ công; đã báo Telegram'
+        : 'Đã kiểm tra đăng nhập; kết quả đã báo Telegram',
+      ...summary,
+      durationMs: result.durationMs,
+    });
+  } catch (error) {
+    console.error('Verify account error:', error.message);
+    res.status(500).json({ message: 'Lỗi khi kiểm tra tài khoản', error: error.message });
+  }
+});
+
+// Admin xác nhận thủ công kết quả đăng nhập khi tự động gặp CAPTCHA/OTP.
+router.post('/accounts/:id/verify/manual', adminAuth, verifyLimiter, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'ID tài khoản không hợp lệ' });
+    }
+    const { outcome, note = '' } = req.body || {};
+    if (!['ok', 'failed'].includes(outcome)) {
+      return res.status(400).json({ message: 'outcome phải là "ok" hoặc "failed"' });
+    }
+    const account = await GameAccount.findById(req.params.id);
+    if (!account) {
+      return res.status(404).json({ message: 'Tài khoản không tồn tại' });
+    }
+
+    const result = {
+      status: outcome === 'ok' ? 'manual_ok' : 'manual_failed',
+      reason: String(note || '').trim() ||
+        (outcome === 'ok' ? 'Admin xác nhận đăng nhập thành công' : 'Admin xác nhận đăng nhập thất bại'),
+    };
+
+    const summary = await persistAccountVerification({
+      account,
+      result,
+      method: 'manual',
+      admin: req.user,
+      req,
+    });
+
+    res.json({
+      message: 'Đã lưu kết quả xác nhận thủ công; đã báo Telegram',
+      ...summary,
+    });
+  } catch (error) {
+    console.error('Manual verify account error:', error.message);
+    res.status(500).json({ message: 'Lỗi khi lưu kết quả kiểm tra', error: error.message });
   }
 });
 
@@ -558,6 +698,8 @@ router.get('/accounts/:id', adminAuth, async (req, res) => {
 
     // Create loginInfo for frontend
     accountObj.loginInfo = `Username: ${accountObj.username}\nPassword: ${accountObj.password}${accountObj.password2 ? `\nPassword 2: ${accountObj.password2}` : ''}`;
+
+    logAdminCredentialViews(req, req.user._id, [{ _id: accountObj._id }]);
 
     // Map categoryId to category for frontend compatibility
     accountObj.category = accountObj.categoryId;
@@ -850,6 +992,11 @@ router.get('/sold-accounts', adminAuth, async (req, res) => {
       return obj;
     });
 
+    logAdminCredentialViews(req, req.user._id, accounts.map((a) => ({
+      _id: a._id,
+      orderId: a.orderInfo?._id || null,
+    })));
+
     res.json({
       accounts,
       pagination: {
@@ -1029,6 +1176,10 @@ router.get('/orders', adminAuth, async (req, res) => {
         });
       }
     });
+
+    logAdminCredentialViews(req, req.user._id, orders.flatMap((o) =>
+      (o.items || []).filter((i) => i.accountId).map((i) => ({ accountId: i.accountId._id, orderId: o._id }))
+    ));
 
     const total = await Order.countDocuments(query);
 

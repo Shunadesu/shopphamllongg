@@ -3,7 +3,6 @@ import mongoose from 'mongoose';
 import GameAccount from '../models/GameAccount.js';
 import Category from '../models/Category.js';
 import { auth } from '../middleware/auth.js';
-import { decrypt } from '../utils/encryption.js';
 import { applyPromotionPricing, applyPromotionPricingSingle } from '../utils/priceCalculator.js';
 
 const router = express.Router();
@@ -263,10 +262,12 @@ router.get('/counts', async (req, res) => {
   }
 });
 
-// Get account by ID
+// Get account by ID (public) — chỉ trả field công khai, không trả credentials
+// hay thông tin khôi phục (phone/email/cccd/additionalInfo).
 router.get('/:id', async (req, res) => {
   try {
     const account = await GameAccount.findById(req.params.id)
+      .select(LIST_FIELDS)
       .populate('categoryId', 'name slug');
 
     if (!account) {
@@ -279,18 +280,6 @@ router.get('/:id', async (req, res) => {
     // Map categoryId to category for frontend compatibility
     const accountObj = accountWithPromotion;
     accountObj.category = accountObj.categoryId;
-
-    // If account is sold and user owns it, decrypt credentials
-    if (account.status === 'sold' && req.user && account.soldTo && account.soldTo.toString() === req.user._id.toString()) {
-      accountObj.username = decrypt(accountObj.username);
-      accountObj.password = decrypt(accountObj.password);
-      accountObj.password2 = decrypt(accountObj.password2 || '');
-    } else {
-      // Hide credentials if not purchased
-      accountObj.username = undefined;
-      accountObj.password = undefined;
-      accountObj.password2 = undefined;
-    }
 
     res.json(accountObj);
   } catch (error) {

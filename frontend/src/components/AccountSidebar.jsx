@@ -8,6 +8,7 @@ import {
   FiClock,
   FiCreditCard,
   FiPhone,
+  FiShield,
 } from 'react-icons/fi';
 import { GiSpinningBlades } from 'react-icons/gi';
 
@@ -51,6 +52,12 @@ const MENU_ITEMS = [
     icon: FiKey,
   },
   {
+    key: 'credential-logs',
+    label: 'Lịch sử xem tài khoản',
+    path: '/profile?view=credential-logs',
+    icon: FiShield,
+  },
+  {
     key: 'deposits',
     label: 'Lịch sử giao dịch',
     path: '/profile?view=deposits',
@@ -84,6 +91,7 @@ export default function AccountSidebar() {
   const isOrdersView = isOnProfile && viewParam === 'orders';
   const isOrderDetailView = isOnProfile && viewParam === 'order-detail';
   const isPurchasedView = isOnProfile && viewParam === 'purchased-accounts';
+  const isCredentialLogsView = isOnProfile && viewParam === 'credential-logs';
   const isDepositsView = isOnProfile && viewParam === 'deposits';
 
   const isActive = (item) => {
@@ -108,6 +116,9 @@ export default function AccountSidebar() {
     }
     if (item.key === 'purchased') {
       return isPurchasedView;
+    }
+    if (item.key === 'credential-logs') {
+      return isCredentialLogsView;
     }
     if (item.key === 'deposits') {
       return isDepositsView;

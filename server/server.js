@@ -166,68 +166,6 @@ app.use('/', sitemapRoutes);
 // https://phamlongfco.online/payinwebhook
 app.use('/', sepayWebhook);
 
-// TEMPORARY FIX ENDPOINT - xóa sau khi fix xong
-// Xóa users có username/email không hợp lệ và rebuild indexes
-app.post('/api/_fix/cleanup-users', async (req, res) => {
-  try {
-    const usersCollection = mongoose.connection.db.collection('users');
-    const result = { steps: [] };
-
-    const beforeCount = await usersCollection.countDocuments();
-    result.steps.push({ step: 'count_before', count: beforeCount });
-
-    const invalidUsers = await usersCollection.find({
-      $or: [
-        { username: null }, { username: '' }, { username: 'undefined' }, { username: 'null' },
-        { email: null }, { email: '' }, { email: 'undefined' }, { email: 'null' },
-        { username: { $exists: false } }, { email: { $exists: false } }
-      ]
-    }).toArray();
-    result.steps.push({ step: 'found_invalid', count: invalidUsers.length });
-
-    const deleteResult = await usersCollection.deleteMany({
-      $or: [
-        { username: null }, { username: '' }, { username: 'undefined' }, { username: 'null' },
-        { email: null }, { email: '' }, { email: 'undefined' }, { email: 'null' },
-        { username: { $exists: false } }, { email: { $exists: false } }
-      ]
-    });
-    result.steps.push({ step: 'deleted_invalid', deletedCount: deleteResult.deletedCount });
-
-    // Drop index cũ (email_1)
-    try {
-      await usersCollection.dropIndex('email_1');
-      result.steps.push({ step: 'dropped_index', name: 'email_1' });
-    } catch (error) {
-      if (error.code === 27) {
-        result.steps.push({ step: 'drop_index_skipped', name: 'email_1' });
-      } else {
-        result.steps.push({ step: 'drop_index_error', name: 'email_1', error: error.message });
-      }
-    }
-
-    // Tạo index mới cho username
-    try {
-      await usersCollection.createIndex({ username: 1 }, { unique: true, name: 'username_1' });
-      result.steps.push({ step: 'created_index', name: 'username_1' });
-    } catch (error) {
-      result.steps.push({ step: 'create_index_error', error: error.message });
-    }
-
-    const afterCount = await usersCollection.countDocuments();
-    result.steps.push({ step: 'count_after', count: afterCount });
-
-    result.success = true;
-    result.message = `Đã xóa ${deleteResult.deletedCount} users không hợp lệ và rebuild indexes`;
-
-    console.log('✅ Cleanup endpoint executed:', JSON.stringify(result, null, 2));
-    res.json(result);
-  } catch (error) {
-    console.error('❌ Cleanup error:', error);
-    res.status(500).json({ success: false, message: 'Lỗi khi cleanup', error: error.message });
-  }
-});
-
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);

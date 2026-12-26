@@ -97,7 +97,7 @@ export default function AccountForm() {
     mutationFn: (data) => api.post('/admin/accounts', data),
     onSuccess: () => {
       queryClient.invalidateQueries(['accounts']);
-      toast.success('Tạo tài khoản thành công');
+      toast.success('Đã tạo acc; đang kiểm tra đăng nhập, kết quả sẽ báo qua Telegram');
       navigate('/accounts');
     },
     onError: (error) => {

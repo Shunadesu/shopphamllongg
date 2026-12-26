@@ -1,17 +1,27 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { onAuthError } from '../utils/authEvents';
+import { setTokens, clearTokens, getDeviceId } from '../utils/authTokens';
+import api from '../utils/api';
 
 export const useAuthStore = create(
   persist(
     (set, get) => ({
       user: null,
       token: null,
+      refreshToken: null,
+      deviceId: null,
       isAuthenticated: false,
 
-      login: async (user, token) => {
-        localStorage.setItem('token', token);
-        set({ user, token, isAuthenticated: true });
+      login: async (user, token, refreshToken) => {
+        setTokens({ token, refreshToken: refreshToken ?? null });
+        set({
+          user,
+          token,
+          refreshToken: refreshToken ?? null,
+          deviceId: getDeviceId(),
+          isAuthenticated: true,
+        });
 
         // Nếu khách bấm "Mua ngay" trước khi đăng nhập, quay lại đúng trang
         // tài khoản và tự mở hộp thoại xác nhận mua (AccountDetail đọc ?buy=1).
@@ -32,8 +42,17 @@ export const useAuthStore = create(
       },
 
       logout: () => {
-        localStorage.removeItem('token');
-        set({ user: null, token: null, isAuthenticated: false });
+        clearTokens();
+        set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+      },
+
+      logoutAll: async () => {
+        try {
+          await api.post('/auth/logout-all');
+        } finally {
+          clearTokens();
+          set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+        }
       },
 
       updateUser: (user) => {

@@ -46,7 +46,7 @@ const AuthDrawer = ({ isOpen, onClose, initialView = 'login' }) => {
     setIsLoading(true);
     try {
       const res = await api.post('/auth/login', data);
-      login(res.data.user, res.data.token);
+      login(res.data.user, res.data.token, res.data.refreshToken);
       toast.success('Đăng nhập thành công!');
       onClose();
     } catch (error) {
@@ -62,7 +62,7 @@ const AuthDrawer = ({ isOpen, onClose, initialView = 'login' }) => {
     try {
       const res = await api.post('/auth/register', data);
       if (res.data.token && res.data.user) {
-        login(res.data.user, res.data.token);
+        login(res.data.user, res.data.token, res.data.refreshToken);
         toast.success('Đăng ký thành công!');
         onClose();
       } else {

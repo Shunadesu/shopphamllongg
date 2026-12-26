@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import api, { getImageUrl } from '../utils/api';
 import toast from 'react-hot-toast';
-import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw, FiStar, FiImage, FiCheckSquare } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw, FiStar, FiImage, FiCheckSquare, FiShield, FiX } from 'react-icons/fi';
 import { TableSkeleton, FilterSkeleton } from '../components/SkeletonLoader';
 import ImageGalleryModal from '../components/ImageGalleryModal';
 
@@ -20,6 +20,8 @@ export default function Accounts() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [gallery, setGallery] = useState({ urls: [], index: 0 }); // { urls: string[], index: number }
+  const [manualModal, setManualModal] = useState(null); // { account, defaultOutcome }
+  const [manualNote, setManualNote] = useState('');
 
   // Collect all images from an account (thumbnail + images array)
   const getAllImages = (account) => {
@@ -103,6 +105,42 @@ export default function Accounts() {
     },
   });
 
+  // Kiểm tra đăng nhập tự động (Playwright); nếu gặp CAPTCHA/OTP thì mở modal xác nhận tay.
+  const verifyMutation = useMutation({
+    mutationFn: (id) => api.post(`/admin/accounts/${id}/verify`),
+    onSuccess: (res, id) => {
+      queryClient.invalidateQueries(['admin-accounts']);
+      const status = res.data?.verificationStatus;
+      if (status === 'needs_manual' || status === 'error') {
+        setManualModal({ id, account: accountsData?.accounts?.find((a) => a._id === id) || null });
+        setManualNote('');
+        toast(res.data?.message || 'Cần xác minh thủ công');
+      } else if (status === 'ok') {
+        toast.success('Đăng nhập thành công, đã báo Telegram');
+      } else {
+        toast.error(`${res.data?.message || 'Đăng nhập thất bại'} (${res.data?.verificationNote || ''})`);
+      }
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Có lỗi khi kiểm tra tài khoản');
+    },
+  });
+
+  // Xác nhận thủ công kết quả đăng nhập, vẫn báo Telegram.
+  const manualVerifyMutation = useMutation({
+    mutationFn: ({ id, outcome, note }) =>
+      api.post(`/admin/accounts/${id}/verify/manual`, { outcome, note }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries(['admin-accounts']);
+      setManualModal(null);
+      setManualNote('');
+      toast.success(res.data?.message || 'Đã lưu kết quả, đã báo Telegram');
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || 'Có lỗi khi lưu kết quả kiểm tra');
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id) => api.delete(`/admin/accounts/${id}`),
     onSuccess: () => {
@@ -149,6 +187,19 @@ export default function Accounts() {
       reserved: { text: 'Đang giữ', class: 'badge-warning' },
     };
     return statusMap[status] || statusMap.available;
+  };
+
+  const getVerificationBadge = (status) => {
+    const map = {
+      unchecked: { text: 'Chưa kiểm tra', class: 'badge-info' },
+      ok: { text: 'OK (tự động)', class: 'badge-success' },
+      manual_ok: { text: 'OK (thủ công)', class: 'badge-success' },
+      failed: { text: 'Sai đăng nhập', class: 'badge-danger' },
+      manual_failed: { text: 'Sai (thủ công)', class: 'badge-danger' },
+      needs_manual: { text: 'Cần xác minh tay', class: 'badge-warning' },
+      error: { text: 'Lỗi kiểm tra', class: 'badge-warning' },
+    };
+    return map[status] || map.unchecked;
   };
 
   if (isLoading) {
@@ -320,6 +371,7 @@ export default function Accounts() {
               <th>Trạng thái</th>
               {activeTab === 'sold' && <th>Người mua</th>}
               {activeTab === 'sold' && <th className="w-32">Ngày bán</th>}
+              <th className="w-36">Kiểm tra acc</th>
               <th className="w-24">Thao tác</th>
             </tr>
           </thead>
@@ -574,9 +626,32 @@ export default function Accounts() {
                     </td>
                   )}
 
+                  {/* Kiểm tra đăng nhập */}
+                  <td className="text-sm whitespace-nowrap">
+                    <span
+                      className={`badge ${getVerificationBadge(account.verificationStatus).class}`}
+                      title={account.verificationNote || ''}
+                    >
+                      {getVerificationBadge(account.verificationStatus).text}
+                    </span>
+                    {account.lastVerifiedAt && (
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        {format(new Date(account.lastVerifiedAt), 'dd/MM HH:mm', { locale: vi })}
+                      </div>
+                    )}
+                  </td>
+
                   {/* Thao tác */}
                   <td>
                     <div className="flex gap-1">
+                      <button
+                        onClick={() => verifyMutation.mutate(account._id)}
+                        disabled={verifyMutation.isPending || manualVerifyMutation.isPending}
+                        className="p-2 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-all disabled:opacity-40"
+                        title="Kiểm tra đăng nhập (báo Telegram)"
+                      >
+                        <FiShield />
+                      </button>
                       <Link
                         to={`/accounts/edit/${account._id}`}
                         className="p-2 hover:bg-cyan-500/20 text-cyan-400 rounded-lg transition-all"
@@ -597,7 +672,7 @@ export default function Accounts() {
               ))
             ) : (
               <tr>
-                <td colSpan={activeTab === 'sold' ? 18 : 16} className="text-center text-slate-400 py-8">
+                <td colSpan={activeTab === 'sold' ? 19 : 17} className="text-center text-slate-400 py-8">
                   Chưa có tài khoản nào
                 </td>
               </tr>
@@ -695,6 +770,71 @@ export default function Accounts() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Modal xác nhận thủ công khi tự động gặp CAPTCHA/OTP/lỗi */}
+      {manualModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-xl bg-slate-900 border border-slate-700 p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-100">
+                  Xác nhận đăng nhập thủ công
+                </h3>
+                <p className="text-sm text-slate-400 mt-1">
+                  {manualModal.account?.code || 'Tài khoản'} — {manualModal.account?.title || ''}
+                </p>
+              </div>
+              <button
+                onClick={() => { setManualModal(null); setManualNote(''); }}
+                className="p-1 text-slate-400 hover:text-slate-200 rounded"
+                title="Đóng"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            {manualModal.account?.verificationNote && (
+              <div className="mb-4 rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-300">
+                {manualModal.account.verificationNote}
+              </div>
+            )}
+
+            <label className="block text-sm text-slate-300 mb-1">Ghi chú (tuỳ chọn)</label>
+            <textarea
+              rows={3}
+              value={manualNote}
+              onChange={(e) => setManualNote(e.target.value)}
+              placeholder="Ví dụ: đã xác minh tay, đăng nhập được / sai mật khẩu..."
+              className="w-full rounded-lg bg-slate-800 border border-slate-700 text-slate-100 px-3 py-2 text-sm focus:outline-none focus:border-cyan-500"
+            />
+
+            <div className="flex gap-2 mt-5">
+              <button
+                onClick={() => manualVerifyMutation.mutate({
+                  id: manualModal.id,
+                  outcome: 'ok',
+                  note: manualNote,
+                })}
+                disabled={manualVerifyMutation.isPending}
+                className="flex-1 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm disabled:opacity-50"
+              >
+                Đăng nhập được
+              </button>
+              <button
+                onClick={() => manualVerifyMutation.mutate({
+                  id: manualModal.id,
+                  outcome: 'failed',
+                  note: manualNote,
+                })}
+                disabled={manualVerifyMutation.isPending}
+                className="flex-1 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium text-sm disabled:opacity-50"
+              >
+                Thất bại
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

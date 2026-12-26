@@ -61,6 +61,29 @@ export const depositCreateLimiter = rateLimit({
   }
 });
 
+// Rate limiter cho lượt giải mã từng tài khoản (Hiện/Copy) — chặng gọi tự động hàng loạt.
+export const credentialLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: {
+    message: 'Quá nhiều lượt xem thông tin tài khoản. Vui lòng đợi 1 phút và thử lại.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Rate limiter cho lượt kiểm tra đăng nhập acc kho (chạy browser tốn tài nguyên
+// và có thể bị Garena giới hạn nếu gọi liên tục).
+export const verifyLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 10,
+  message: {
+    message: 'Quá nhiều lượt kiểm tra tài khoản. Vui lòng đợi 5 phút và thử lại.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // General API rate limiter
 export const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes

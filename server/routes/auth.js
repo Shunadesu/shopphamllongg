@@ -5,20 +5,32 @@ import User from '../models/User.js';
 import SiteSetting from '../models/SiteSetting.js';
 import { auth } from '../middleware/auth.js';
 import { recordAdminAccess } from '../middleware/adminAccessLog.js';
-import { getClientIp, normalizeIp } from '../utils/clientIp.js';
+import { getClientIp, normalizeIp, shortenUserAgent } from '../utils/clientIp.js';
 import { checkAdminIpAccess, MAX_ALLOWED_IPS } from '../utils/ipAccess.js';
 import { notifyAdminAccess } from '../services/telegramBot.js';
 import { generateOTP, verifyOTP, getResendCooldown } from '../services/otpService.js';
 import { sendOtpEmail } from '../services/emailSender.js';
+import {
+  ACCESS_TOKEN_EXPIRE,
+  hashRefreshToken,
+  issueRefreshSession,
+  rotateRefreshSession,
+} from '../utils/refreshToken.js';
 
 const router = express.Router();
 
-// Helper: tạo JWT token
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE || '30d'
+// Helper: tạo access JWT (ngắn hạn, gắn tokenVersion để revoke tức thời)
+const generateToken = (user) => {
+  return jwt.sign({ id: user._id, tokenVersion: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
+    expiresIn: ACCESS_TOKEN_EXPIRE
   });
 };
+
+const sessionMeta = (req) => ({
+  deviceId: String(req.body?.deviceId || req.headers?.['x-device-id'] || '').slice(0, 100),
+  ip: getClientIp(req),
+  userAgent: req.headers?.['user-agent'] || '',
+});
 
 // Helper: trả về thông tin user an toàn (không có password)
 const safeUser = (user) => ({
@@ -129,11 +141,13 @@ router.post('/register', async (req, res) => {
 
     console.log(`[REGISTER] User created successfully: id=${user._id}, username="${user.username}"`);
 
-    const token = generateToken(user._id);
+    const token = generateToken(user);
+    const { refreshToken } = await issueRefreshSession(user, sessionMeta(req));
 
     res.status(201).json({
       message: 'Đăng ký thành công',
       token,
+      refreshToken,
       user: safeUser(user)
     });
   } catch (error) {
@@ -191,11 +205,17 @@ router.post('/login', async (req, res) => {
       await markAdminLoginSuccess(req, res, user, ip);
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user);
+    // Admin dùng luồng OTP/IP riêng → không cấp refresh session cho admin.
+    let refreshToken = undefined;
+    if (user.role !== 'admin') {
+      ({ refreshToken } = await issueRefreshSession(user, sessionMeta(req)));
+    }
 
     res.json({
       message: 'Đăng nhập thành công',
       token,
+      ...(refreshToken && { refreshToken }),
       user: safeUser(user)
     });
   } catch (error) {
@@ -210,6 +230,93 @@ router.get('/me', auth, async (req, res) => {
     res.json(safeUser(req.user));
   } catch (error) {
     console.error('Get me error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+// POST /api/auth/refresh — xoay vòng refresh token, cấp access JWT mới
+router.post('/refresh', async (req, res) => {
+  try {
+    const { refreshToken, deviceId } = req.body || {};
+    const result = await rotateRefreshSession({
+      token: refreshToken,
+      deviceId: String(deviceId || req.headers?.['x-device-id'] || '').slice(0, 100),
+      ip: getClientIp(req),
+      userAgent: req.headers?.['user-agent'] || '',
+    });
+
+    if (!result.ok) {
+      if (result.reason === 'reuse_detected') {
+        return res.status(401).json({ message: 'Phát hiện phiên đăng nhập bất thường. Vui lòng đăng nhập lại trên mọi thiết bị.' });
+      }
+      return res.status(401).json({ message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại' });
+    }
+
+    if (!result.user.isActive) {
+      return res.status(401).json({ message: 'Tài khoản đã bị khóa' });
+    }
+
+    res.json({
+      token: generateToken(result.user),
+      refreshToken: result.refreshToken,
+      user: safeUser(result.user)
+    });
+  } catch (error) {
+    console.error('[Auth] Refresh error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+// POST /api/auth/logout — thu hồi session hiện tại
+router.post('/logout', auth, async (req, res) => {
+  try {
+    const { refreshToken } = req.body || {};
+    if (refreshToken) {
+      await User.updateOne(
+        { _id: req.user._id, 'sessions.tokenHash': hashRefreshToken(refreshToken) },
+        { $set: { 'sessions.$.revokedAt': new Date() } }
+      );
+    }
+    res.json({ message: 'Đã đăng xuất' });
+  } catch (error) {
+    console.error('[Auth] Logout error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+// POST /api/auth/logout-all — đăng xuất mọi thiết bị (revoke tức thời qua tokenVersion)
+router.post('/logout-all', auth, async (req, res) => {
+  try {
+    await User.updateOne(
+      { _id: req.user._id },
+      { $set: { 'sessions.$[].revokedAt': new Date() }, $inc: { tokenVersion: 1 } }
+    );
+    res.json({ message: 'Đã đăng xuất trên mọi thiết bị' });
+  } catch (error) {
+    console.error('[Auth] Logout-all error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+// GET /api/auth/sessions — danh sách thiết bị đang đăng nhập
+router.get('/sessions', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('sessions').lean();
+    const now = Date.now();
+    const sessions = (user?.sessions || [])
+      .filter((s) => !s.revokedAt && new Date(s.expiresAt).getTime() > now)
+      .sort((a, b) => new Date(b.lastUsedAt) - new Date(a.lastUsedAt))
+      .map((s) => ({
+        deviceId: s.deviceId || '',
+        ip: s.ip || '',
+        userAgent: s.userAgent || '',
+        createdAt: s.createdAt,
+        lastUsedAt: s.lastUsedAt,
+        expiresAt: s.expiresAt,
+      }));
+    res.json({ sessions, currentDeviceId: String(req.headers?.['x-device-id'] || req.body?.deviceId || '') });
+  } catch (error) {
+    console.error('[Auth] Get sessions error:', error);
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
 });
@@ -271,7 +378,7 @@ router.post('/admin/send-otp', async (req, res) => {
     if (otpBypassed) {
       if (ipApprovalRequired) return blockAdminAccess(req, res, user, ip, ipCheck);
       await markAdminLoginSuccess(req, res, user, ip);
-      const token = generateToken(user._id);
+      const token = generateToken(user);
       console.log(`[AUTH] ⚙️ OTP bypassed for admin ${normalizedUsername} (admin_otp_enabled=false)`);
       return res.json({
         message: 'Đăng nhập thành công (OTP bypassed for dev).',
@@ -430,7 +537,7 @@ router.post('/admin/verify-otp', async (req, res) => {
     await markAdminLoginSuccess(req, res, user, ipCheck.ip);
 
     // Generate JWT
-    const token = generateToken(user._id);
+    const token = generateToken(user);
 
     console.log(`[Admin OTP] ✅ ${normalizedUsername} logged in successfully`);
 

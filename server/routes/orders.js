@@ -7,9 +7,12 @@ import User from '../models/User.js';
 import { auth } from '../middleware/auth.js';
 import { decrypt } from '../utils/encryption.js';
 import { getEffectivePrice, applyPromotionPricing } from '../utils/priceCalculator.js';
-import { purchaseLimiter } from '../middleware/rateLimiter.js';
+import { purchaseLimiter, credentialLimiter } from '../middleware/rateLimiter.js';
 import { sendPurchaseNotification } from '../services/telegramBot.js';
 import { recordOrderCompleted } from '../services/dailyStats.js';
+import { getClientIp, shortenUserAgent } from '../utils/clientIp.js';
+import { recordCredentialAccess } from '../utils/credentialAccess.js';
+import CredentialAccessLog from '../models/CredentialAccessLog.js';
 
 const router = express.Router();
 
@@ -20,6 +23,8 @@ router.post('/buy-now', auth, purchaseLimiter, async (req, res) => {
 
   try {
     const { accountId } = req.body;
+    const ipAddress = getClientIp(req);
+    const ipUserAgent = shortenUserAgent(req.headers?.['user-agent'] || '');
 
     // Check if account exists and available with lock
     const account = await GameAccount.findOne({
@@ -57,7 +62,9 @@ router.post('/buy-now', auth, purchaseLimiter, async (req, res) => {
       }],
       totalAmount: price,
       status: 'completed',
-      paymentMethod: 'balance'
+      paymentMethod: 'balance',
+      ipAddress,
+      ipUserAgent
     });
 
     await order.save({ session });
@@ -97,7 +104,7 @@ router.post('/buy-now', auth, purchaseLimiter, async (req, res) => {
           populate: { path: 'categoryId', select: 'name' }
         })
         .lean();
-      sendPurchaseNotification({ order: populatedOrder }).catch((err) =>
+      sendPurchaseNotification({ order: populatedOrder, ip: ipAddress, userAgent: ipUserAgent }).catch((err) =>
         console.error('Telegram purchase notify error:', err.message)
       );
     } catch (populateErr) {
@@ -209,6 +216,8 @@ router.post('/checkout', auth, purchaseLimiter, async (req, res) => {
   session.startTransaction();
 
   try {
+    const ipAddress = getClientIp(req);
+    const ipUserAgent = shortenUserAgent(req.headers?.['user-agent'] || '');
     const cart = await Cart.findOne({ userId: req.user._id })
       .populate('items')
       .session(session);
@@ -261,7 +270,9 @@ router.post('/checkout', auth, purchaseLimiter, async (req, res) => {
       items: orderItems,
       totalAmount,
       status: 'completed',
-      paymentMethod: 'balance'
+      paymentMethod: 'balance',
+      ipAddress,
+      ipUserAgent
     });
 
     await order.save({ session });
@@ -305,17 +316,18 @@ router.post('/checkout', auth, purchaseLimiter, async (req, res) => {
       console.error('dailyStats recordOrderCompleted error:', err.message)
     );
 
-    // Populate order for response (outside transaction)
+    // Populate order for response (outside transaction) — KHÔNG trả credentials
     await order.populate({
       path: 'items.accountId',
-      populate: { path: 'categoryId' }
+      select: 'title code images categoryId price bp teamValue additionalInfo',
+      populate: { path: 'categoryId', select: 'name' }
     });
 
     // === Telegram: thông báo đơn hàng mới (fire-and-forget) ===
     // order đã populated items.accountId; populate thêm user để hiện tên người mua
     try {
       await order.populate('userId', 'username fullName');
-      sendPurchaseNotification({ order: order.toObject() }).catch((err) =>
+      sendPurchaseNotification({ order: order.toObject(), ip: ipAddress, userAgent: ipUserAgent }).catch((err) =>
         console.error('Telegram purchase notify error:', err.message)
       );
     } catch (populateErr) {
@@ -337,24 +349,41 @@ router.post('/checkout', auth, purchaseLimiter, async (req, res) => {
   }
 });
 
+// Gắn cờ hasCredentials cho từng item mà không trả username mã hoá xuống client.
+function toOrdersWithCredentialFlag(orders) {
+  return orders.map((order) => {
+    const obj = typeof order.toObject === 'function' ? order.toObject() : order;
+    if (Array.isArray(obj.items)) {
+      obj.items = obj.items.map((item) => {
+        if (!item.accountId) return item;
+        const account = { ...item.accountId, hasCredentials: Boolean(item.accountId.username) };
+        delete account.username;
+        return { ...item, accountId: account };
+      });
+    }
+    return obj;
+  });
+}
+
 // Get user orders
 router.get('/', auth, async (req, res) => {
   try {
     const orders = await Order.find({ userId: req.user._id })
       .populate({
         path: 'items.accountId',
+        select: 'title images code categoryId bp teamValue additionalInfo username',
         populate: { path: 'categoryId', select: 'name' }
       })
       .sort({ createdAt: -1 });
 
-    res.json(orders);
+    res.json(toOrdersWithCredentialFlag(orders));
   } catch (error) {
     console.error('Get orders error:', error);
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
 });
 
-// Get purchased accounts (completed orders with decrypted credentials)
+// Get purchased accounts (chỉ metadata — credentials chỉ giải mã khi bấm Hiện/Copy)
 router.get('/purchased-accounts', auth, async (req, res) => {
   try {
     const orders = await Order.find({
@@ -363,6 +392,7 @@ router.get('/purchased-accounts', auth, async (req, res) => {
     })
       .populate({
         path: 'items.accountId',
+        select: 'title images code categoryId bp teamValue additionalInfo username',
         populate: { path: 'categoryId', select: 'name' }
       })
       .sort({ createdAt: -1 });
@@ -380,12 +410,11 @@ router.get('/purchased-accounts', auth, async (req, res) => {
           price: item.price,
           account: {
             _id: acc._id,
+            code: acc.code || '',
             title: acc.title,
             images: acc.images || [],
             categoryId: acc.categoryId ? { name: acc.categoryId.name } : {},
-            username: acc.username ? decrypt(acc.username) : '',
-            password: acc.password ? decrypt(acc.password) : '',
-            password2: acc.password2 ? decrypt(acc.password2) : '',
+            hasCredentials: Boolean(acc.username),
             bp: acc.bp || '',
             teamValue: acc.teamValue || '',
             additionalInfo: acc.additionalInfo || '',
@@ -401,6 +430,92 @@ router.get('/purchased-accounts', auth, async (req, res) => {
   }
 });
 
+// Lịch sử đọc credentials của chính người dùng (để tự kiểm tra truy cập lạ)
+router.get('/credential-logs', auth, async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
+
+    const [logs, total] = await Promise.all([
+      CredentialAccessLog.find({ userId: req.user._id, action: { $in: ['reveal', 'copy'] } })
+        .populate('accountId', 'code title')
+        .populate('orderId', 'orderNumber')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      CredentialAccessLog.countDocuments({ userId: req.user._id, action: { $in: ['reveal', 'copy'] } }),
+    ]);
+
+    res.json({
+      logs: logs.map((log) => ({
+        _id: log._id,
+        action: log.action,
+        ip: log.ip,
+        userAgent: log.userAgent,
+        isNewIp: log.isNewIp,
+        createdAt: log.createdAt,
+        accountCode: log.accountId?.code || '',
+        accountTitle: log.accountId?.title || '(không tên)',
+        orderNumber: log.orderId?.orderNumber || '',
+      })),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
+  } catch (error) {
+    console.error('Get credential logs error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
+// Giải mã và trả credentials của ĐÚNG 1 tài khoản khi người dùng bấm Hiện/Copy.
+// Mỗi lượt đều ghi CredentialAccessLog; IP mới thì báo Telegram (cùng IP thì bỏ qua).
+router.post('/:orderId/accounts/:accountId/credential', auth, credentialLimiter, async (req, res) => {
+  try {
+    const { orderId, accountId } = req.params;
+    const action = req.body?.action === 'copy' ? 'copy' : 'reveal';
+
+    if (!mongoose.Types.ObjectId.isValid(orderId) || !mongoose.Types.ObjectId.isValid(accountId)) {
+      return res.status(400).json({ message: 'Thông tin đơn hoặc tài khoản không hợp lệ' });
+    }
+
+    const order = await Order.findOne({
+      _id: orderId,
+      userId: req.user._id,
+      status: 'completed',
+      'items.accountId': accountId,
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: 'Không tìm thấy tài khoản trong đơn hàng của bạn' });
+    }
+
+    const account = await GameAccount.findById(accountId).select('username password password2 code title');
+    if (!account) {
+      return res.status(404).json({ message: 'Tài khoản không tồn tại' });
+    }
+
+    const { isNewIp } = await recordCredentialAccess({
+      req,
+      user: req.user,
+      order,
+      account,
+      action,
+    });
+
+    res.json({
+      code: account.code || '',
+      username: account.username ? decrypt(account.username) : '',
+      password: account.password ? decrypt(account.password) : '',
+      password2: account.password2 ? decrypt(account.password2) : '',
+      isNewIp,
+    });
+  } catch (error) {
+    console.error('Get single account credential error:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+});
+
 // Get order by ID
 router.get('/:id', auth, async (req, res) => {
   try {
@@ -409,6 +524,7 @@ router.get('/:id', auth, async (req, res) => {
       userId: req.user._id 
     }).populate({
       path: 'items.accountId',
+      select: 'title images code categoryId bp teamValue additionalInfo username',
       populate: { path: 'categoryId' }
     });
 
@@ -416,19 +532,7 @@ router.get('/:id', auth, async (req, res) => {
       return res.status(404).json({ message: 'Đơn hàng không tồn tại' });
     }
 
-    // Decrypt account credentials for completed orders
-    if (order.status === 'completed') {
-      order.items = order.items.map(item => {
-        if (item.accountId) {
-          item.accountId.username = decrypt(item.accountId.username);
-          item.accountId.password = decrypt(item.accountId.password);
-          item.accountId.password2 = decrypt(item.accountId.password2);
-        }
-        return item;
-      });
-    }
-
-    res.json(order);
+    res.json(toOrdersWithCredentialFlag([order])[0]);
   } catch (error) {
     console.error('Get order error:', error);
     res.status(500).json({ message: 'Lỗi server', error: error.message });

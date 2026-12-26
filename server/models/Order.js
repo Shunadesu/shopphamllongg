@@ -40,6 +40,15 @@ const orderSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // IP/device lúc đặt mua — làm mốc đối chiếu khi người dùng xem/copy credentials.
+  ipAddress: {
+    type: String,
+    default: ''
+  },
+  ipUserAgent: {
+    type: String,
+    default: ''
+  },
   // Trạng thái "đơn này có đang được tính vào DailyStat hay không".
   //
   // Dùng COUNTER (`statsCount`) thay vì boolean thuần vì vòng đời đơn có thể
